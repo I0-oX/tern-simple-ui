@@ -1,0 +1,10 @@
+/* The current project stays open while the others are folded (window.luau). */
+#sidebar .nav-group.g-sp-cur.collapsed > .nav-items {
+	display: block !important;
+	height: auto !important;
+	visibility: visible !important;
+	opacity: 1 !important;
+}
+#sidebar .nav-group.g-sp-cur.collapsed > .nav-head > .chev {
+	transform: none !important;
+}

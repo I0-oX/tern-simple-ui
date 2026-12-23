@@ -54,7 +54,31 @@ html.lay-studio.tabs-v:has(#widgetbar .wg[data-widget='simple-ui/new-chat']) nav
 	min-height: 0 !important;
 }
 .sf-tray .sf-tray-cards {
-	padding-bottom: 8px;
+	padding: 0 0 8px !important;
+}
+/* Each helper is a rounded row of its own: Tern's rings and dividers fit its taller cards, and got cut off here. */
+.sf-tray .sf-tray-strip {
+	gap: 4px !important;
+	padding: 5px 12px 4px !important;
+	border: 0 !important;
+	outline: none !important;
+	box-shadow: none !important;
+}
+.sf-tray .sf-tray-card {
+	flex: 1 1 0 !important;
+	width: auto !important;
+	min-width: 160px !important;
+	padding: 5px 10px !important;
+	border: 0 !important;
+	border-radius: 8px !important;
+	outline: none !important;
+	box-shadow: none !important;
+}
+.sf-tray .sf-tray-card::before,
+.sf-tray .sf-tray-card::after,
+.sf-tray .sf-tray-strip::before,
+.sf-tray .sf-tray-strip::after {
+	display: none !important;
 }
 
 /* The pile of files under the one shown: closing that one brings them back anyway. */

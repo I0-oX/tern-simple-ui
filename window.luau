@@ -339,6 +339,55 @@ tern.command({
 	end,
 })
 
+-- Only the project being used shows its chats: going to another folds the rest, and a
+-- click on a folded one still looks inside. Tern folds all or none, so
+-- folds.css keeps the current one open.
+local shown_project
+
+local function folds_others(): boolean
+	return tern.kv.get("fold_projects") ~= false
+end
+
+local function fold_projects(cx)
+	local current = cx.sessions:current()
+	if folds_others() and current and current.id ~= shown_project then
+		shown_project = current.id
+		cx:command("collapse_all_sessions")
+	end
+end
+
+local function keep_current_open()
+	tern.css("folds", if folds_others() then tern.fs.read("folds.css") else "")
+end
+keep_current_open()
+
+tern.on("window_start", fold_projects)
+tern.on("focus", function(_ev, cx)
+	fold_projects(cx)
+end)
+tern.on("tab_created", function(_ev, cx)
+	fold_projects(cx)
+end)
+
+tern.command({
+	id = "fold_projects",
+	title = t("folds.title"),
+	description = t("folds.description"),
+	icon = "folder",
+	run = function(cx)
+		local fold = not folds_others()
+		tern.kv.set("fold_projects", fold)
+		keep_current_open()
+		shown_project = nil
+		if fold then
+			fold_projects(cx)
+		else
+			cx:command("expand_all_sessions")
+		end
+		cx:toast("info", t(if fold then "folds.on" else "folds.off"))
+	end,
+})
+
 local function localize()
 	name_buttons()
 	hide_technical()

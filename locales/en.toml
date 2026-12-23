@@ -44,3 +44,9 @@ hint = "Reopen a chat from “{name}”"
 find = "Which chat do you want to reopen?"
 open = "open now"
 none = "There are no earlier chats here yet"
+
+[folds]
+title = "Fold or keep open the projects you're not in"
+description = "Going to a project folds the others in the sidebar"
+on = "Projects you're not in fold on their own"
+off = "Projects no longer fold on their own"
