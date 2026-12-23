@@ -1789,10 +1789,7 @@ local function fold_projects(cx)
 end
 
 -- With the chats all together, list.css takes Tern's groups apart and this gives each tab its
--- place, by when its chat was last used. As many show as fit; the rest are behind See all.
--- In the sidebar's own pixels, which grow with the text: what is above the chats and below them,
--- the room for See all, and that for the name of another machine (list.css, simple.css).
-local ABOVE, BELOW, ROW, SEE_ALL, MACHINE = 266, 88, 36, 34, 30
+-- place, by when its chat was last used.
 local list_css = tern.fs.read("list.css")
 local listed_css
 -- By file, when each chat was last used, and by tab, what was last known of it.
@@ -1873,7 +1870,6 @@ local function list_chats(cx)
 		for place, tab in own do
 			local row = {
 				at = tab_at[tab.id] or 0,
-				current = tab.id == current,
 				order = #rows + #away,
 				path = `#sidebar .nav-group:nth-child({group} of .nav-group) > .nav-items > div > :nth-child({place})`,
 			}
@@ -1883,29 +1879,9 @@ local function list_chats(cx)
 	table.sort(rows, function(a, b)
 		return if a.at == b.at then a.order < b.order else a.at > b.at
 	end)
-	local css = { list_css, `:root \{ --simple-rows: {#rows}; \}` }
-	local others = #cx.hosts:list() - 1
-	local fixed = ABOVE + BELOW + SEE_ALL + #away * ROW + (if low then ROW else 0) + (if others > 0 then 10 + others * MACHINE else 0)
-	local scale = (cx.settings:get("ui_font_size") or cx.settings:get("font_size")) / 13
-	-- What a window too low for `count` rows does.
-	local function without(count: number, rule: string)
-		table.insert(css, `@media (max-height: {math.ceil((fixed + count * ROW) * scale) - 1}px) \{ {rule} \}`)
-	end
-	local current_at = #rows + 1
+	local css = { list_css }
 	for i, row in rows do
 		table.insert(css, `{row.path} \{ order: {i}; \}`)
-		if row.current then
-			current_at = i
-		end
-	end
-	for i, row in rows do
-		-- The one on screen always shows: those before it leave it the last place.
-		if i ~= current_at then
-			without(if i < current_at and current_at <= #rows then i + 1 else i, `{row.path} \{ display: none; \}`)
-		end
-	end
-	for count = #rows, 2, -1 do
-		without(count, `:root \{ --simple-rows: {count - 1}; \}`)
 	end
 	-- Another machine's come after its name.
 	for i, row in away do

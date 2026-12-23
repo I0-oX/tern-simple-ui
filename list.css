@@ -4,6 +4,9 @@ html.lay-studio.tabs-v #sidebar > nav.tn-vt {
 	display: flex;
 	flex-direction: column;
 	gap: 0;
+	overflow: hidden auto;
+	/* Room for See all, which stays under the list while it scrolls. */
+	margin-bottom: 34px;
 
 	& .nav-group,
 	& .nav-items,
@@ -18,14 +21,23 @@ html.lay-studio.tabs-v #sidebar > nav.tn-vt {
 		margin: 0;
 		overflow: hidden;
 	}
-	/* Another machine's name, with its chats under it, after See all. */
+	/* An old chat on screen is in sight at the end, however far down its place is. */
+	& .nav-items > div > .on {
+		position: sticky;
+		bottom: 0;
+		z-index: 1;
+		/* Opaque, as others pass under it. */
+		background: linear-gradient(var(--sel-bg), var(--sel-bg)), var(--bg-6);
+	}
+	/* Another machine's name, with its chats under it. */
 	& > .tn-vt-host {
 		order: 1000;
-		margin-top: 44px;
+		margin-top: 10px;
 	}
 }
-/* Right under the last chat. */
+/* Right over Settings. */
 html.lay-studio.tabs-v body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
 	display: flex;
-	top: calc(268px + var(--simple-more, 0px) + var(--simple-rows) * 36px);
+	top: auto;
+	bottom: 88px;
 }

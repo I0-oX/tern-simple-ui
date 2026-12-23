@@ -73,7 +73,7 @@ html.lay-studio.tabs-v {
 			mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23000'%20stroke-width='2'%20stroke-linecap='round'%3E%3Cpath%20d='M3%206h18M7%2012h10M10%2018h4'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
 		}
 	}
-	/* Shown by list.css, which knows where the chats end. */
+	/* Shown by list.css, with the chats in one list. */
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
 		display: none;
 		height: 30px;
