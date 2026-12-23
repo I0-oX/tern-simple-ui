@@ -67,9 +67,16 @@ local function chat_dir(cwd: string): string
 	return join(sessions, if inside then `-{path}` else `--{path}--`)
 end
 
+-- omp's times are UTC, and os.time reads a date as local time, so the zone's offset is put back.
 local function unix(iso: string): number?
 	local year, month, day, hour, min, sec = string.match(iso, "^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
-	return year and os.time({ year = year, month = month, day = day, hour = hour, min = min, sec = sec })
+	if not year then
+		return nil
+	end
+	local at = os.time({ year = year, month = month, day = day, hour = hour, min = min, sec = sec })
+	local utc = os.date("!*t", at)
+	utc.isdst = nil
+	return at + (at - os.time(utc))
 end
 
 -- omp starts a title with an icon from its own font.
@@ -163,9 +170,9 @@ tern.block.define("tabs", {
 	view = function(state)
 		local items = {}
 		for _, item in state.items do
-			local name = string.match(item.path, if windows then "([^/\\]+)[/\\]*$" else "([^/]+)/*$") or item.path
+			local name = if item.folder then tern.i18n.t("sidebar.files") else string.match(item.path, if windows then "([^/\\]+)[/\\]*$" else "([^/]+)/*$") or item.path
 			local kind = string.lower(string.match(name, "%.(%w+)$") or "")
-			table.insert(items, { id = item.id, label = name, icon = icons[kind] or "file", title = item.path, close = tern.i18n.t("files.close", { name = name }) })
+			table.insert(items, { id = item.id, label = name, icon = if item.folder then "folder" else icons[kind] or "file", title = item.path, close = tern.i18n.t("files.close", { name = name }) })
 		end
 		return { main = tern.ui.node("col", {}, { tern.ui.node("tabs", { key = "files", items = items, active = state.active }) }) }
 	end,
@@ -293,6 +300,64 @@ function ops.sleep(data, ev)
 			end
 			finish()
 		end)
+	end)
+	return nil
+end
+
+-- Claude's limits and the resets saved for them, per account, as omp reports them.
+local function claude_accounts(json: string)
+	local accounts = {}
+	for _, report in tern.json.decode(json).reports do
+		local who, saved = report.metadata, report.resetCredits
+		local limits, resets = {}, {}
+		for _, limit in report.limits do
+			if limit.window and limit.amount.usedFraction then
+				local at = limit.window.resetsAt
+				table.insert(limits, { id = limit.id, used = limit.amount.usedFraction, at = at and at // 1000 })
+			end
+		end
+		for _, credit in if saved then saved.credits or {} else {} do
+			if credit.status == "available" then
+				table.insert(resets, {
+					clears = credit.clears or {},
+					at = credit.expiresAt and unix(credit.expiresAt),
+					-- Claude spends only the one it offers next.
+					target = if credit.id == saved.nextCreditId and credit.usable
+						then `anthropic/{who.credentialId}:{credit.id}`
+						else nil,
+				})
+			end
+		end
+		table.insert(accounts, { email = who.email, plan = who.subscriptionPlan, read = report.fetchedAt // 1000, limits = limits, resets = resets })
+	end
+	return accounts
+end
+
+function ops.claude(data, ev)
+	local function read()
+		tern.process.run({ "omp", "usage", "--json", "--provider", "anthropic" }, { timeout_ms = 60000 }):next(function(result, err)
+			if err or result.status ~= 0 then
+				ev:reply({ error = tostring(err or result.stderr) })
+			else
+				ev:reply({ accounts = claude_accounts(result.stdout) })
+			end
+		end)
+	end
+	if data.fresh then
+		tern.process.run({ "omp", "usage", "invalidate", "--provider", "anthropic" }, { timeout_ms = 60000 }):next(read)
+	else
+		read()
+	end
+	return nil
+end
+
+function ops.spend_reset(data, ev)
+	tern.process.run({ "omp", "usage", "reset", data.target }, { timeout_ms = 120000 }):next(function(result, err)
+		if err or result.status ~= 0 then
+			ev:reply({ error = tostring(err or result.stderr) })
+		else
+			ev:reply({})
+		end
 	end)
 	return nil
 end

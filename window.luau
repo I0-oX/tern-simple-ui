@@ -314,9 +314,211 @@ local function check_memory(cx)
 	end)
 end
 
+-- Claude's limits, in place of Tern's own widget for them: a plugin can't add to that one's
+-- card, and this one also shows the saved resets and spends them.
+local claude = { accounts = {} }
+
+local function read_claude(cx, fresh: boolean?)
+	if claude.busy then
+		return
+	end
+	claude.busy, claude.read = true, tern.now()
+	cx.hosts:send("local", { op = "claude", fresh = fresh }):next(function(answer, err, cx)
+		claude.busy = false
+		local problem = err or answer.error
+		if not problem then
+			claude.accounts = answer.accounts
+			tern.chrome.refresh()
+			return
+		end
+		-- Tried again on the next tick, as when Tern has just started.
+		claude.read = nil
+		if fresh and cx then
+			cx:toast("error", "Claude", problem)
+		end
+		tern.chrome.refresh()
+	end)
+end
+
+local function claude_placed(cx): boolean
+	for _, widget in cx.settings:get("widgets") do
+		if widget.id == "simple-ui/claude" then
+			return true
+		end
+	end
+	return false
+end
+
+-- A moment in this computer's time zone: "today 15:00", "Fri 25 Dec 8:59".
+local function moment(at: number): string
+	local date = os.date("*t", at)
+	local time = string.format("%d:%02d", date.hour, date.min)
+	for day, key in { [0] = "claude.today", [1] = "claude.tomorrow" } do
+		local then_ = os.date("*t", os.time() + day * 86400)
+		if then_.year == date.year and then_.yday == date.yday then
+			return t(key, { time = time })
+		end
+	end
+	return t("claude.date", {
+		weekday = string.split(t("claude.weekdays"), " ")[date.wday],
+		day = date.day,
+		month = string.split(t("claude.months"), " ")[date.month],
+		time = time,
+	})
+end
+
+-- "anthropic:7d:fable" reads "7d Fable"; other names are omp's own.
+local function limit_name(id: string): string?
+	local window, model = string.match(id, "^anthropic:(%d+%a):?(%a*)$")
+	return window and (if model == "" then window else `{window} {string.upper(string.sub(model, 1, 1))}{string.sub(model, 2)}`)
+end
+
+-- "3d15h", as Tern writes what is left of a limit's window.
+local function left(at: number): string
+	local minutes = math.max(0, math.ceil((at - os.time()) / 60))
+	local hours = minutes // 60
+	if hours >= 24 then
+		return `{hours // 24}d{hours % 24}h`
+	end
+	return if hours > 0 then `{hours}h{minutes % 60}m` else `{minutes}m`
+end
+
+-- The rows' ids are what simple.css lays them out by, as Tern's own card is.
+local function claude_card()
+	local card = {}
+	for i, account in claude.accounts do
+		table.insert(card, {
+			id = `who-{i}`,
+			heading = i > 1,
+			text = if account.plan then `{account.email} · {account.plan}` else account.email,
+		})
+		table.insert(card, {
+			id = `read-{i}`,
+			text = if claude.busy then t("claude.reading") else tern.i18n.ago(account.read, { form = "prose", now = os.time() }),
+			actions = { { id = "refresh", label = t("claude.refresh") } },
+		})
+		table.insert(card, { heading = true, text = t("claude.limits") })
+		for n, limit in account.limits do
+			local name = limit_name(limit.id) or limit.id
+			table.insert(card, {
+				id = `limit-{i}-{n}`,
+				label = name,
+				text = tern.i18n.number(limit.used, { percent = true }),
+				meter = limit.used,
+				tone = if limit.used >= 0.9 then "error" elseif limit.used >= 0.75 then "warn" else nil,
+			})
+			if limit.at then
+				table.insert(card, { id = `renews-{if #name > 2 then "long" else "short"}-{i}-{n}`, text = `{left(limit.at)} · {moment(limit.at)}` })
+			end
+		end
+		table.insert(card, { heading = true, text = t("claude.resets"), label = tostring(#account.resets) })
+		for n, reset in account.resets do
+			local id = `reset-{i}-{n}`
+			local clears = {}
+			for _, limit in reset.clears do
+				table.insert(clears, limit_name(limit))
+			end
+			local asking = reset.target and claude.asking == reset.target
+			local spending = reset.target and claude.spending == reset.target
+			local actions = nil
+			if asking then
+				actions = { { id = "yes", label = t("claude.yes") }, { id = "no", label = t("claude.no") } }
+			elseif reset.target and not claude.spending then
+				actions = { { id = "use", label = t("claude.use") } }
+			end
+			table.insert(card, {
+				id = id,
+				text = if spending
+					then t("claude.spending")
+					elseif asking then t("claude.sure")
+					else t("claude.clears", { limits = tern.i18n.list(clears) }),
+				actions = actions,
+			})
+			if reset.at then
+				table.insert(card, { id = `expires-{i}-{n}`, text = t("claude.expires", { moment = moment(reset.at) }) })
+			end
+		end
+		if #account.resets == 0 then
+			table.insert(card, { id = `expires-{i}-0`, text = t("claude.no_resets") })
+		end
+	end
+	return card
+end
+
+tern.chrome.widget("claude", {
+	name = "Claude",
+	description = t("claude.description"),
+	icon = "provider-anthropic",
+	styles = { "bar", "text" },
+	render = function(_pane)
+		local account = claude.accounts[1]
+		if not account then
+			return nil
+		end
+		local parts, fullest = {}, 0
+		for _, limit in account.limits do
+			fullest = math.max(fullest, limit.used)
+			table.insert(parts, `{limit_name(limit.id) or limit.id} {tern.i18n.number(limit.used, { percent = true })}`)
+		end
+		if #account.resets > 0 then
+			table.insert(parts, t("claude.saved", { count = #account.resets }))
+		end
+		return { text = table.concat(parts, "  ·  "), value = fullest, card = claude_card() }
+	end,
+})
+
+local function spend_reset(cx, target: string)
+	claude.asking, claude.spending = nil, target
+	cx.hosts:send("local", { op = "spend_reset", target = target }):next(function(answer, err, cx)
+		claude.spending = nil
+		if not cx then
+			return
+		end
+		local problem = err or answer.error
+		if problem then
+			cx:toast("error", t("claude.not_spent"), problem)
+		else
+			cx:toast("success", t("claude.spent"))
+		end
+		-- Even after an error, only a new look tells whether it was spent.
+		read_claude(cx, true)
+	end)
+end
+
+tern.on("widget_action", function(ev, cx)
+	if ev.widget ~= "claude" then
+		return false
+	end
+	if ev.act == "refresh" then
+		read_claude(cx, true)
+	elseif ev.act == "no" then
+		claude.asking = nil
+	else
+		local i, n = string.match(ev.row, "^reset%-(%d+)%-(%d+)")
+		local account = claude.accounts[tonumber(i)]
+		local reset = account and account.resets[tonumber(n)]
+		if reset and reset.target and not claude.spending then
+			if ev.act == "use" then
+				claude.asking = reset.target
+			elseif claude.asking == reset.target then
+				spend_reset(cx, reset.target)
+			end
+		end
+	end
+	tern.chrome.refresh()
+	return true
+end)
+
 local ticks = 0
 local function tick(cx)
 	mark_seen(cx)
+	if claude_placed(cx) then
+		if not claude.read or tern.now() - claude.read >= 5 * 60000 then
+			read_claude(cx)
+		end
+		-- How long ago it was read, and today and tomorrow, move on.
+		tern.chrome.refresh()
+	end
 	if not tern.kv.get("technical") then
 		check_memory(cx)
 		if ticks % 5 == 0 and sleeps() then
@@ -378,6 +580,9 @@ tern.command({
 		local widgets = cx.settings:get("widgets")
 		local placed = {}
 		for _, widget in widgets do
+			if widget.id == "usage:anthropic" then
+				widget.id, widget.style = "simple-ui/claude", nil
+			end
 			placed[widget.id] = true
 		end
 		for _, id in { "simple-ui/memory", "simple-ui/carly", "simple-ui/projects", "simple-ui/new-chat" } do
@@ -429,10 +634,14 @@ local function decode(url: string): string
 	return if windows then (string.gsub(string.gsub(path, "^/", ""), "/", "\\")) else path
 end
 
--- The file a pane shows, if any. Web pages on disk open in the browser.
+-- The file a pane shows, if any. Web pages on disk open in the browser. Tern's file browser
+-- counts as the folder it is in, so it gets a tab too and a file opened from it takes its place.
 local function file_of(pane): string?
 	if pane.floating then
 		return nil
+	end
+	if pane.kind == "files" then
+		return pane.cwd
 	end
 	return pane.path or (if pane.url and string.sub(pane.url, 1, 7) == "file://" then decode(pane.url) else nil)
 end
@@ -607,7 +816,7 @@ function refresh_tabs(cx)
 		local ids, items = {}, {}
 		for _, pane in group.files do
 			table.insert(ids, pane.pane)
-			table.insert(items, { id = tostring(pane.pane), path = file_of(pane) or pane.title })
+			table.insert(items, { id = tostring(pane.pane), path = file_of(pane) or pane.title, folder = pane.kind == "files" })
 		end
 		kept[tostring(group.strip)] = ids
 		local says = { op = "tabs", strip = group.strip, items = items, active = tostring(group.shown.pane) }
@@ -648,6 +857,33 @@ function refresh_tabs(cx)
 		end
 	end
 end
+
+-- Files opens Tern's file browser, with its icons, columns and previews, rather than the tree
+-- in the sidebar. Again, it closes.
+tern.override("files", function(cx)
+	if tern.kv.get("technical") then
+		return false
+	end
+	local focused = cx.session:focused()
+	local here = focused and cx.session:tab_of(focused)
+	for _, group in file_groups(cx) do
+		if group.tab == here then
+			for _, file in group.files do
+				if file.kind == "files" then
+					if group.shown and group.shown.pane == file.pane then
+						cx.layout:close(file.pane)
+					else
+						show_file(cx, group, file.pane)
+					end
+					refresh_tabs(cx)
+					return true
+				end
+			end
+		end
+	end
+	cx:command("new_files_block")
+	return true
+end)
 
 -- The strip's clicks arrive as links: a block has no other way to reach its window.
 tern.route.link(function(link, cx)

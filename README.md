@@ -9,9 +9,11 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 - **A sidebar with names:** New chat, Projects, Files, Carly, Settings and Notifications.
 - **Projects:** each one is a folder in `Documents/Projects` with its own chats and instructions. Projects you're not in fold on their own, unless one of their chats is working.
 - **Earlier chats:** open them again from **Projects → Earlier chats…**
+- **A real file browser:** Files opens Tern's own, with icons, columns, previews and back and forward, beside the chat. Pressing it again closes it.
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file.
 - **No technical details:** the assistant's steps, tokens, git and the advanced pages of Settings are hidden.
 - **Less memory:** chats you haven't used or looked at for an hour go to sleep, and typing in one wakes it. When the computer runs low, a **Free up memory** button appears.
+- **Claude's limits with your saved resets:** what you've used, when it renews in your own time zone, and a button to use a saved reset, which asks first.
 - **Themes:** Windows 11, Claude and dsh, each in dark and light.
 
 It speaks English and Spanish, following Tern's language.
