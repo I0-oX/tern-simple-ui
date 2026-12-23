@@ -314,24 +314,31 @@ end
 
 -- The page of projects (the "page" block in page.luau). It covers the chat on screen, which
 -- comes back when it closes.
+-- comes back when it closes. What it covers is kept, for a reload.
+type Over = { page: number, view: string, tab: number?, title: string?, chat: number? }
+
+local function page_over(cx): Over?
+	local over = tern.kv.get("page_over")
+	return if over and cx.session:pane(over.page) then over else nil
+end
+
 local function page_pane(cx): number?
-	local id = tern.kv.get("page")
-	return if id and cx.session:pane(id) then id else nil
+	local over = page_over(cx)
+	return over and over.page
 end
 
 -- The tab under the page keeps the chat's title.
-local covered: { tab: number, title: string }? = nil
 tern.chrome.tab_title(function(tab)
-	return if covered and covered.tab == tab.id then covered.title else nil
+	local over = tern.kv.get("page_over")
+	return if over and over.tab == tab.id then over.title else nil
 end)
 
 local function close_page(cx)
-	covered = nil
 	local id = page_pane(cx)
 	if id then
 		cx.layout:close(id)
 	end
-	tern.kv.set("page", nil)
+	tern.kv.set("page_over", nil)
 end
 
 -- The chats a project had open that can still be opened.
@@ -392,21 +399,24 @@ local function open_page(cx, view: string)
 	if not page or cx.session:tab_of(page) ~= here then
 		close_page(cx)
 		-- Over the chat, not over the file beside it.
-		local target = focused
+		local target, chat, title = focused, nil, nil
 		for _, agent in cx.agents:list() do
 			if here and cx.session:tab_of(agent.pane) == here then
-				target = agent.pane
+				target, chat = agent.pane, agent.pane
 			end
 		end
 		for _, tab in cx.session:tabs() do
 			if tab.id == here then
-				covered = { tab = here, title = tab.title }
+				title = tab.title
 			end
 		end
 		page = cx:new_block("simple-ui.page", { view }, "over", { target = target })
-		tern.kv.set("page", page)
+		tern.kv.set("page_over", page and { page = page, view = view, tab = here, title = title, chat = chat })
+	else
+		local over = page_over(cx)
+		over.view = view
+		tern.kv.set("page_over", over)
 	end
-	tern.kv.set("page_view", view)
 	tell_page(cx, view)
 	if page then
 		cx.layout:focus(page)
@@ -1766,8 +1776,7 @@ end
 local ABOVE, BELOW, ROW, SEE_ALL, MACHINE = 266, 88, 36, 34, 30
 local list_css = tern.fs.read("list.css")
 local listed_css
--- By file, when each chat was last used, and by tab, what was last known of it: a page over a
--- chat takes the chat out of its tab.
+-- By file, when each chat was last used, and by tab, what was last known of it.
 local used_at: { [string]: number } = {}
 local tab_at: { [number]: number } = {}
 local asked_for: { [string]: boolean } = {}
@@ -1781,8 +1790,15 @@ local function list_chats(cx)
 		return
 	end
 	local now, unknown = os.time(), {}
+	local over = page_over(cx)
+	-- The page closed by itself, with Esc or its ×.
+	if not over and tern.kv.get("page_over") then
+		tern.kv.set("page_over", nil)
+	end
 	for _, agent in cx.agents:list() do
-		local tab, file = cx.session:tab_of(agent.pane), agent.omp_session_file
+		-- One under the page is out of its tab.
+		local tab = if over and over.chat == agent.pane then over.tab else cx.session:tab_of(agent.pane)
+		local file = agent.omp_session_file
 		local at = nil
 		if agent.state == "working" or agent.state == "waiting_input" then
 			at = now
@@ -1849,7 +1865,6 @@ local function list_chats(cx)
 	table.sort(rows, function(a, b)
 		return if a.at == b.at then a.order < b.order else a.at > b.at
 	end)
-	local page = page_pane(cx)
 	local css = { list_css, `:root \{ --simple-rows: {#rows}; \}` }
 	local others = #cx.hosts:list() - 1
 	local fixed = ABOVE + BELOW + SEE_ALL + #away * ROW + (if low then ROW else 0) + (if others > 0 then 10 + others * MACHINE else 0)
@@ -1878,8 +1893,8 @@ local function list_chats(cx)
 	for i, row in away do
 		table.insert(css, `{row.path} \{ order: {1000 + i}; \}`)
 	end
-	if page and cx.session:tab_of(page) == current then
-		local button = if tern.kv.get("page_view") == "chats" then "see-all" else "projects"
+	if over and cx.session:tab_of(over.page) == current then
+		local button = if over.view == "chats" then "see-all" else "projects"
 		table.insert(css, `#widgetbar .wg[data-widget='simple-ui/{button}'] \{ background: var(--fill-2); \}`)
 	end
 	local text = table.concat(css, "\n")
@@ -1908,6 +1923,10 @@ local function watch_project(cx)
 	refresh_list(cx)
 	tern.timer(1000, watch_project)
 end
+-- After a reload, a page left open has to be told again what is open.
+tern.timer(1000, function(cx)
+	tell_page(cx)
+end)
 tern.timer(0, watch_project)
 for _, event in { "focus", "tab_created", "tab_closed", "session_ended", "agent_state" } do
 	tern.on(event, function(_ev, cx)
