@@ -564,6 +564,14 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 		&:hover { background: var(--fill-2); }
 	}
 	& .sp-side .sp-row { min-height: 30px; font-size: 13px; }
+	& .sp-side .sp-rule {
+		flex-direction: column;
+		align-items: stretch;
+		gap: 1px;
+		padding-block: 6px;
+	}
+	& .sp-rule-l { overflow-wrap: anywhere; }
+	& .sp-rule > .sp-fact { overflow-wrap: anywhere; }
 	& .sp-row-l {
 		flex: 1;
 		min-width: 0;

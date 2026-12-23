@@ -219,7 +219,13 @@ function ops.chats(data, ev)
 	return nil
 end
 
+local rules = require("./rules")({ join = join, key = folder_key, home = home })
+for name, op in rules.ops do
+	ops[name] = op
+end
+
 ops.page = require("./page")({
+	rules = rules,
 	saved_chats = saved_chats,
 	instructions = function(dir)
 		return join(dir, "AGENTS.md")

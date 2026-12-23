@@ -553,6 +553,136 @@ function page_acts.instructions(cx, dir: string)
 	end)
 end
 
+-- `places` are where a rule can go; `message` saves or moves one there.
+local function place_rule(cx, places, message)
+	local items = {}
+	for _, place in places do
+		table.insert(items, {
+			label = place.label,
+			current = place.current,
+			run = function(cx)
+				message.folder = place.folder
+				ask(cx, message, function(_, cx)
+					cx:toast("info", t("rules.saved"), t("rules.saved_hint"))
+					tell_page(cx)
+				end)
+			end,
+		})
+	end
+	pick(cx, t("rules.where"), "folder", items, t("rules.save_key"))
+end
+
+-- Asks for a rule's text and the words it is for and, for a new one, where it applies.
+local function write_rule(cx, dir: string, found)
+	local rule = found.rule
+	cx:prompt({ value = rule and rule.text, placeholder = t("rules.text"), icon = "pencil", action = t("projects.name_key") })
+		:next(function(typed, _err, cx)
+			local text = typed and string.match(typed, "^%s*(.-)%s*$")
+			if not cx or not text or text == "" then
+				return
+			end
+			cx:prompt({ value = rule and rule.words, placeholder = t("rules.words"), icon = "pencil", action = t("projects.name_key") })
+				:next(function(words, _err, cx)
+					if not cx or not words then
+						return
+					end
+					local message = { op = "rule_save", dir = dir, path = rule and rule.path, text = text, words = words }
+					if rule then
+						ask(cx, message, function(_, cx)
+							cx:toast("info", t("rules.saved"), t("rules.saved_hint"))
+							tell_page(cx)
+						end)
+					else
+						place_rule(cx, found.places, message)
+					end
+				end)
+		end)
+end
+
+-- The chat under the page, when it is this project's and something was said in it. omp's /omfg
+-- makes a rule from what went wrong in a chat, so it needs one.
+local function chat_to_learn_from(cx, dir: string): number?
+	local over = page_over(cx)
+	for _, agent in cx.agents:list() do
+		if over and agent.pane == over.chat and agent.cwd == dir and agent.state == "idle" and agent.last_message then
+			return agent.pane
+		end
+	end
+	return nil
+end
+
+local function learn_rule(cx, chat: number)
+	cx:prompt({ placeholder = t("rules.wrong"), icon = "message", action = t("rules.learn_key") }):next(function(typed, _err, cx)
+		local wrong = typed and string.match(typed, "^%s*(.-)%s*$")
+		if cx and wrong and wrong ~= "" then
+			close_page(cx)
+			cx.layout:focus(chat)
+			cx.agents:ask(chat, `/omfg {wrong}`)
+		end
+	end)
+end
+
+function page_acts.rule(cx, dir: string, path: string?)
+	ask(cx, { op = "rule", dir = dir, path = path }, function(found, cx)
+		local rule = found.rule
+		if not rule then
+			local chat = chat_to_learn_from(cx, dir)
+			if not chat then
+				write_rule(cx, dir, found)
+				return
+			end
+			pick(cx, t("rules.how"), "pencil", {
+				{
+					label = t("rules.write"),
+					icon = "pencil",
+					run = function(cx)
+						write_rule(cx, dir, found)
+					end,
+				},
+				{
+					label = t("rules.learn"),
+					detail = t("rules.learn_hint"),
+					icon = "message",
+					run = function(cx)
+						learn_rule(cx, chat)
+					end,
+				},
+			}, t("closing.key"))
+			return
+		end
+		pick(cx, rule.title, "pencil", {
+			{
+				label = t("rules.change"),
+				icon = "pencil",
+				run = function(cx)
+					if rule.simple then
+						write_rule(cx, dir, found)
+					else
+						page_acts.file(cx, rule.path)
+					end
+				end,
+			},
+			{
+				label = t("rules.move"),
+				detail = rule.where,
+				icon = "folder",
+				run = function(cx)
+					place_rule(cx, found.places, { op = "rule_move", dir = dir, path = rule.path })
+				end,
+			},
+			{
+				label = t("rules.remove"),
+				icon = "x",
+				run = function(cx)
+					ask(cx, { op = "rule_remove", dir = dir, path = rule.path }, function(_, cx)
+						tell_page(cx)
+					end)
+				end,
+			},
+		}, t("closing.key"))
+	end)
+end
+
 function page_acts.file(cx, path: string)
 	close_page(cx)
 	cx:open(path)

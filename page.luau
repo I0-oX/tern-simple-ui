@@ -62,6 +62,7 @@ return function(env: {
 	saved_chats: ({ string }?, ({ Chat }?, string?) -> ()) -> (),
 	instructions: (string) -> string,
 	projects_dirs: () -> { [string]: string },
+	rules: any,
 	home: string,
 })
 	local fs = tern.fs
@@ -294,6 +295,23 @@ return function(env: {
 		})
 	end
 
+	local function rules_box(dir: string)
+		local rows = {}
+		for _, rule in env.rules.list(dir) do
+			table.insert(rows, el("sp-row sp-rule", { key = rule.path, actions = { click = `link=rule/{encode(dir)}/{encode(rule.path)}` } }, {
+				el("sp-rule-l", { text = rule.title }),
+				el("sp-fact", { text = env.rules.detail(rule) }),
+			}))
+		end
+		return el("sp-box", {}, {
+			el("sp-box-top", {}, {
+				el("sp-h", { text = t("rules.title") }),
+				button(t("rules.add"), `link=rule/{encode(dir)}`, "plus", "quiet"),
+			}),
+			if #rows > 0 then el("sp-list", {}, rows) else el("sp-about", { text = t("rules.none") }),
+		})
+	end
+
 	local function files_box(dir: string)
 		local rows = {}
 		for _, name in fs.list(dir) do
@@ -340,7 +358,7 @@ return function(env: {
 					search(state, t("page.search_chats")),
 					chat_rows(state, project.chats, false, project.name),
 				}),
-				if there then el("sp-side", {}, { instructions_box(dir), files_box(dir) }) else nil,
+				if there then el("sp-side", {}, { instructions_box(dir), rules_box(dir), files_box(dir) }) else nil,
 			}),
 		}
 	end
