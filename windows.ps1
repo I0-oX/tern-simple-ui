@@ -50,17 +50,23 @@ switch ($Op) {
 			}
 		}
 	}
-	# Paths come in the same way. Each file answers with its path, as tail writes it, and its end.
+	# As 'last', from only the end of each file.
 	'tails' {
 		$paths = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), $utf8
 		while ($null -ne ($path = $paths.ReadLine())) {
 			$lines = Open-Chat $path
 			if ($null -eq $lines) { continue }
 			$file = $lines.BaseStream
-			[void]$file.Seek(-[Math]::Min(2048, $file.Length), [System.IO.SeekOrigin]::End)
-			$out.WriteLine("==> $path <==")
-			$out.WriteLine($lines.ReadToEnd())
+			[void]$file.Seek(-[Math]::Min(65536, $file.Length), [System.IO.SeekOrigin]::End)
+			$last = $null
+			while ($null -ne ($line = $lines.ReadLine())) {
+				if ($line.StartsWith('{"type":"message"', [System.StringComparison]::Ordinal)) { $last = $line }
+			}
 			$lines.Dispose()
+			if ($last -match '"timestamp":"([^"]+)"') {
+				$out.WriteLine($path)
+				$out.WriteLine($Matches[1])
+			}
 		}
 	}
 	# Named as in /proc/meminfo; what can still be committed stands in for free swap.

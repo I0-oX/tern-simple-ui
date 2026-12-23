@@ -104,35 +104,27 @@ local function read_chat(path: string, first: string, second: string, dirs)
 	return { path = path, cwd = session.cwd, title = without_icon(title.title), at = unix(title.updatedAt) or 0 }
 end
 
--- When each file was last written in by the user or the assistant, by the end of the file:
--- chats run to many megabytes. Failing that, when anything was last noted there.
+-- When each file got its last message. Chats run to many megabytes, so only their ends are
+-- looked at. Tern and omp write other things there too, as a chat sleeps or wakes.
+local LAST_IN_TAILS = [[
+tail -c 65536 /dev/null "$@" | LC_ALL=C awk '
+/^==> .* <==$/ { file = substr($0, 5, length($0) - 8) }
+/^[{]"type":"message"/ && match($0, /"timestamp":"[^"]+"/) { at[file] = substr($0, RSTART + 13, RLENGTH - 14) }
+END { for (file in at) { print file; print at[file] } }'
+]]
+
 local function last_used(paths: { string }, done: ({ [string]: number }) -> ())
 	local argv, stdin
 	if windows then
 		argv, stdin = powershell("tails"), table.concat(paths, "\n")
 	else
-		-- The names come before each part only when there are several.
-		argv = { "tail", "-c", "2048", "/dev/null" }
+		argv = { "sh", "-c", LAST_IN_TAILS, "sh" }
 		table.move(paths, 1, #paths, #argv + 1, argv)
 	end
 	tern.process.run(argv, { stdin = stdin, timeout_ms = 20000 }):next(function(result)
-		local said, noted, path = {}, {}, nil
-		for line in string.gmatch(if result then result.stdout else "", "[^\r\n]+") do
-			local name = string.match(line, "^==> (.+) <==$")
-			if name then
-				path = name
-			elseif path then
-				local kind, iso = string.match(line, '^{"type":"([%w_]+)"'), string.match(line, '"timestamp":"([^"]+)"')
-				if kind and iso then
-					local where = if kind == "message" or kind == "model_usage" then said else noted
-					where[path] = iso
-				end
-			end
-		end
 		local at = {}
-		for _, name in paths do
-			local iso = said[name] or noted[name]
-			at[name] = iso and unix(iso)
+		for path, iso in string.gmatch(if result then result.stdout else "", "([^\r\n]+)\r?\n([^\r\n]+)") do
+			at[path] = unix(iso)
 		end
 		done(at)
 	end)
