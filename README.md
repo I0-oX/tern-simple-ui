@@ -2,7 +2,7 @@
 
 A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with names, projects, files in tabs and no technical details in sight. It is for people who want to chat with an assistant, not run a terminal.
 
-![A chat with two files open in tabs, in the Windows 11 theme](docs/screenshot.webp)
+![Chats from several projects in one list, and one with two files open in tabs, in the Windows 11 theme](docs/screenshot.webp)
 
 ## What changes
 
