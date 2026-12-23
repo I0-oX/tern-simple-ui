@@ -190,14 +190,13 @@ aside#sidebar .nav-row > .meta.keys {
 	position: relative;
 	z-index: 3;
 	justify-content: flex-end;
-	height: 0;
+	height: 28px;
+	margin-top: -54px;
+	margin-bottom: 26px;
 	padding-right: 44px;
-	overflow: visible;
 	pointer-events: none;
 }
 .sf-dock [data-role='simple-ui.actions'] {
-	position: relative;
-	top: -40px;
 	flex: none;
 	height: 28px;
 	padding: 0 10px;
