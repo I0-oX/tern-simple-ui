@@ -1,0 +1,9 @@
+schema = 1
+id = "simple-ui"
+name = "Simple UI"
+version = "0.1.0"
+description = "Named sidebar buttons, Projects and a simple view, like Claude Desktop."
+icon = "sidebar"
+host = "host.luau"
+window = "window.luau"
+styles = ["simple.css"]

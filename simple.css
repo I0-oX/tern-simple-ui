@@ -1,0 +1,101 @@
+/* Studio layout with side tabs: New chat, Files and Projects become named rows above the tabs. */
+html.lay-studio.tabs-v {
+	aside#sidebar:has(> .tn-vt-find) > nav.tn-vt.turn {
+		margin-top: 152px;
+	}
+	nav#tabbar > .tb-in:has(> .tb-files) {
+		overflow: visible;
+	}
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add,
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files {
+		position: absolute;
+		left: 10px;
+		right: 10px;
+		width: auto;
+		height: 34px;
+		margin: 0;
+	}
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add { top: 42px; }
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files { top: 114px; }
+
+	/* Tern keeps room here for a Mac's window buttons, which a window drawing its own has at the right. */
+	&.csd:not(.csd-tl) nav#tabbar .tn-peers {
+		position: absolute;
+		left: 10px;
+		top: 6px;
+	}
+
+	/* Resting on a widget opens its card, which here would cover the buttons under it. */
+	#widgetbar .wg-row:has(.wg[data-plugin='simple-ui']:hover) .wgc {
+		display: none;
+	}
+
+	/* New chat, Projects and Carly are the plugin's widgets, lifted out of the bar into the sidebar. */
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg:is([data-widget='simple-ui/new-chat'], [data-widget='simple-ui/projects'], [data-widget='simple-ui/carly']) {
+		position: fixed;
+		left: 10px;
+		top: 78px;
+		width: 216px;
+		height: 34px;
+		margin: 0;
+		z-index: 20;
+	}
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/carly'] { top: 150px; }
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/new-chat'] { top: 42px; }
+	body:has(#widgetbar .wg[data-widget='simple-ui/projects']) nav#tabbar > .tb-in:has(> .tb-files) #tn-session-tab {
+		display: none;
+	}
+
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add,
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files,
+	#widgetbar .wg[data-widget='simple-ui/projects'],
+	#widgetbar .wg[data-widget='simple-ui/carly'],
+	#widgetbar .wg[data-widget='simple-ui/new-chat'],
+	aside#sidebar .tn-vt-find > .tn-vt-gear,
+	aside#sidebar > #tn-ib-badge-foot {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 10px;
+		padding: 0 10px;
+		border-radius: var(--r-ctl);
+		color: var(--t1);
+		font: 500 13px/1.5 var(--sans);
+	}
+	#widgetbar .wg[data-widget='simple-ui/new-chat'],
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add {
+		background: var(--accent-tint);
+		color: var(--accent-ink);
+	}
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add::after { content: var(--simple-new_chat); }
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files::after { content: var(--simple-files); }
+
+	/* Foot: search on top, then Settings and Notifications by name. */
+	aside#sidebar > .tn-vt-find {
+		flex-wrap: wrap;
+		height: auto;
+		row-gap: 6px;
+		margin-bottom: -10px;
+	}
+	aside#sidebar .tn-vt-find > .tn-vt-q {
+		order: -1;
+		flex: 1 0 100%;
+		height: 32px;
+		margin: 0;
+	}
+	aside#sidebar .tn-vt-find > .tn-vt-gear,
+	aside#sidebar > #tn-ib-badge-foot {
+		width: 100%;
+		height: 32px;
+	}
+	aside#sidebar .tn-vt-find > .tn-vt-gear::after { content: var(--simple-settings); }
+	aside#sidebar > #tn-ib-badge-foot::after { content: var(--simple-notifications); }
+}
+
+/* Tab rows: the name gets the room its shortcut took. */
+aside#sidebar .nav-row {
+	min-height: 36px;
+}
+aside#sidebar .nav-row > .meta.keys {
+	display: none;
+}

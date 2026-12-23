@@ -1,0 +1,25 @@
+@import "light";
+
+:root {
+	color-scheme: light;
+	--bg-2: #f5f4ed;
+	--bg-1: #f0eee6;
+	--tv-bg: #faf9f5;
+	--bg-4: #f5f4ed;
+	--bg-5: #f0eee6;
+	--bg-6: #ffffff;
+	--tv-fg: #141413;
+	--t1: #141413;
+	--t2: #3d3d3a;
+	--t3: #6b6a64;
+	--t4: #b0aea5;
+	--accent: #d97757;
+	--accent-ink: #a34a2c;
+	--accent-fill: #b5532f;
+	--a1: #d97757;
+	--a2: #b5532f;
+	--tv-cur: #d97757;
+	--ok: #578a3c;
+	--bad: #b53333;
+	--warn: #9a6a00;
+}

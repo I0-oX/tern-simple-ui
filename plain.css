@@ -1,0 +1,63 @@
+/* Hidden until "Show or hide technical options" is run (window.luau). */
+
+/* Message box: folder, git and token use. How full the chat is shows only when it is nearly full. */
+.sf-dock :is(.sf-place, .sf-tags, [data-role='omp.composer.extras'], [data-role='omp.composer.usage'], [data-role='omp.composer.rate']),
+.sf-dock [data-role='omp.composer.context']:not([data-level='bad']) {
+	display: none;
+}
+
+/* Under each reply: time, tokens and price. The copy button stays. */
+.sf-main [data-role='omp.turn.usage'] > .sf-text {
+	display: none;
+}
+
+/* The assistant's steps (bash, eval, reading files, thoughts) stay behind "Worked for… ›": a click on it
+   shows them. Closed, it has no row of tool icons, no counters and, while it works, no current step.
+   Questions and permission requests always show. */
+.sf-main :is(.sf-work-more, .sf-work-counter, .sf-work-spot),
+.sf-main .sf-work-head.working:not(.open) ~ :is(.sf-work-line, .sf-work):not(.ask-card, .ask-strip, .ask-scopes, [data-role^='omp.ask'], [data-role^='omp.approval']):not(:has([data-role^='omp.ask'], [data-role^='omp.approval'])) {
+	display: none !important;
+}
+
+/* Tern's + turns into Terminal, Git and others under the pointer: New chat (window.luau) stands in for it. */
+html.lay-studio.tabs-v:has(#widgetbar .wg[data-widget='simple-ui/new-chat']) nav#tabbar .tb-add {
+	display: none !important;
+}
+
+/* While it works: "Working…" and the time, without what each step or background command is doing. */
+.sf-dock [data-role='omp.hud.jobs'],
+.sf-dock [data-role='omp.working.label'] > * {
+	display: none !important;
+}
+.sf-dock [data-role='omp.working.label'] {
+	font-size: 0 !important;
+}
+.sf-dock [data-role='omp.working.label']::after {
+	content: var(--simple-working);
+	color: var(--t2);
+	font: 400 13px/28px var(--sans);
+}
+
+/* Once the helpers are done their tray is only a count, which left an empty band here. */
+.sf-tray.tier-dots {
+	display: none !important;
+}
+
+/* Helpers (subagents) above the message box: a dot, a name and a timer each. A click still opens one's chat. */
+.sf-tray :is(.sf-tray-lane, .sf-tray-main, .sf-tray-chev),
+.sf-tray-card > :not(.sf-row:first-child),
+.sf-tray-card > .sf-row > .sf-row {
+	display: none !important;
+}
+.sf-tray :is(.sf-tray-cards, .sf-tray-strip, .sf-tray-card) {
+	height: auto !important;
+	min-height: 0 !important;
+}
+.sf-tray .sf-tray-cards {
+	padding-bottom: 8px;
+}
+
+/* The pile of files under the one shown: closing that one brings them back anyway. */
+.pk-pile {
+	display: none !important;
+}

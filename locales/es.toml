@@ -1,0 +1,50 @@
+[manifest]
+name = "Vista sencilla"
+description = "Botones con nombre, proyectos y una vista sencilla, como Claude Desktop."
+
+[sidebar]
+new_chat = "Nuevo chat"
+files = "Archivos"
+settings = "Ajustes"
+notifications = "Notificaciones"
+
+[projects]
+title = "Proyectos"
+tooltip = "Abre o crea un proyecto"
+open = "Abre un proyecto"
+open_key = "abrir"
+yours = "Tus proyectos"
+chats = "{count, plural, one {# chat} other {# chats}}"
+new = "Nuevo proyecto…"
+name = "Ponle nombre, por ejemplo: Viaje a Lisboa"
+name_key = "siguiente"
+about = "¿De qué trata? El asistente lo recordará (opcional)"
+about_key = "crear proyecto"
+instructions = "Editar las instrucciones de este proyecto"
+instructions_hint = "Lo que el asistente debe saber siempre"
+bad_name = "Elige otro nombre"
+bad_name_why = "No puede empezar por un punto ni contener / \\ :"
+exists = "Ya hay un proyecto llamado «{name}»"
+
+[view]
+title = "Usar la vista sencilla"
+description = "Pestañas a un lado, chats en vez de terminales y detalles técnicos plegados"
+
+[technical]
+title = "Mostrar u ocultar opciones técnicas"
+description = "Pasos, git, carpeta y tokens en los chats, pantalla dividida y páginas avanzadas de Ajustes"
+shown = "Se muestran las opciones técnicas"
+hidden = "Las opciones técnicas están ocultas"
+# Los nombres de las páginas de Ajustes de Tern, tal como Tern los escribe.
+tabs = "Agentes|Archivos y editor|Terminal|Lentes|Bases de datos|Disassembler|Cuadernos|Git|Sesiones|Hosts|Avanzado"
+
+[carly]
+tooltip = "Pregunta a Carly"
+
+[chats]
+working = "Trabajando…"
+title = "Chats anteriores…"
+hint = "Vuelve a abrir un chat de «{name}»"
+find = "¿Qué chat quieres volver a abrir?"
+open = "abierto ahora"
+none = "Aquí todavía no hay chats anteriores"

@@ -1,0 +1,46 @@
+[sidebar]
+new_chat = "New chat"
+files = "Files"
+settings = "Settings"
+notifications = "Notifications"
+
+[projects]
+title = "Projects"
+tooltip = "Open or create a project"
+open = "Open a project"
+open_key = "open"
+yours = "Your projects"
+chats = "{count, plural, one {# chat} other {# chats}}"
+new = "New project…"
+name = "Name your project, for example: Trip to Lisbon"
+name_key = "next"
+about = "What is it about? The assistant will remember this (optional)"
+about_key = "create project"
+instructions = "Edit this project's instructions"
+instructions_hint = "What the assistant should always know"
+bad_name = "Choose another name"
+bad_name_why = "It can't start with a dot or contain / \\ :"
+exists = "There is already a project called “{name}”"
+
+[view]
+title = "Use the simple view"
+description = "Side tabs, chats instead of terminals, and technical details folded away"
+
+[technical]
+title = "Show or hide technical options"
+description = "Steps, git, folder and token details in chats, split screens, and the advanced pages of Settings"
+shown = "Technical options are shown"
+hidden = "Technical options are hidden"
+# Names of Tern's own Settings pages, as Tern writes them in this language.
+tabs = "Agents|Files & Editor|Terminal|Command views|Databases|Disassembler|Notebooks|Git|Sessions|Hosts|Advanced"
+
+[carly]
+tooltip = "Ask Carly"
+
+[chats]
+working = "Working…"
+title = "Earlier chats…"
+hint = "Reopen a chat from “{name}”"
+find = "Which chat do you want to reopen?"
+open = "open now"
+none = "There are no earlier chats here yet"

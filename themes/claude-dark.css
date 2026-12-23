@@ -1,0 +1,25 @@
+@import "titanium";
+
+:root {
+	color-scheme: dark;
+	--bg-2: #1f1e1d;
+	--bg-1: #1a1918;
+	--tv-bg: #262624;
+	--bg-4: #30302e;
+	--bg-5: #3a3a37;
+	--bg-6: #30302e;
+	--tv-fg: #faf9f5;
+	--t1: #faf9f5;
+	--t2: #c2c0b6;
+	--t3: #9c9a92;
+	--t4: #6b6a64;
+	--accent: #d97757;
+	--accent-ink: #e8967a;
+	--accent-fill: #b5532f;
+	--a1: #d97757;
+	--a2: #b5532f;
+	--tv-cur: #d97757;
+	--ok: #7fb069;
+	--bad: #ee7b72;
+	--warn: #e0a63f;
+}
