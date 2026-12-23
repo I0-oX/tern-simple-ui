@@ -9,6 +9,12 @@ window = "window.luau"
 styles = ["simple.css"]
 
 [[blocks]]
+id = "page"
+title = "Projects"
+icon = "folder"
+palette = false
+
+[[blocks]]
 id = "tabs"
 title = "Files"
 icon = "files"

@@ -6,9 +6,10 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 
 ## What changes
 
-- **A sidebar with names:** New chat, Projects, Files, Carly, Settings and Notifications.
-- **Projects:** each one is a folder in `Documents/Projects` with its own chats and instructions. The last 3 you used stay open in the sidebar; the others fold on their own, unless one of their chats is working.
-- **Earlier chats:** open them again from **Projects → Earlier chats…**, or **All earlier chats…** for those of any folder. **Reopen a closed project…** brings one back with the chats it had, or lets you open one of its chats or start another; it lists every folder with chats, however long ago you closed them.
+- **A sidebar with names:** New chat, Search, Projects, Files, Carly, Settings and Notifications.
+- **Your chats in one list:** those of every project, the last used first, with **See all** under them. The button beside **Chats** groups them by project instead, where the last 3 projects you used stay open.
+- **A page of projects:** a card for each, with a search. Inside, its chats, its instructions and its files. New ones are folders in `Documents/Projects`.
+- **Closed projects come back:** reopen one with the chats it had, open one of them or start another. Every folder with chats is there, however long ago you closed them.
 - **A real file browser:** Files opens Tern's own, with icons, columns, previews and back and forward, beside the chat. Pressing it again closes it.
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file.
 - **No technical details:** the assistant's steps, tokens, git and the advanced pages of Settings are hidden.
@@ -52,7 +53,8 @@ Find them by name with `Ctrl+Shift+P`:
 | --- | --- |
 | Use the simple view | Places the buttons and sets Tern up |
 | Show or hide technical options | Brings back what this view hides |
-| Fold or keep open the projects you don't use | On by default |
+| How to show the chats | All together, or under their projects |
+| Fold or keep open the projects you don't use | On by default, when they are grouped by project |
 | Put idle chats to sleep on their own… | After an hour by default; choose another time, or never |
 | Free up memory | Puts the chats you haven't used in the last 5 minutes to sleep now |
 | Close old chats now… | Closes, once, the chats without messages for longer than you choose, and says first how many there are |

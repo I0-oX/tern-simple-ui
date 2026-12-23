@@ -1,5 +1,5 @@
 # What host.luau asks of awk, ps and /proc on Linux, for Windows PowerShell 5.1 and later.
-param([Parameter(Mandatory)][ValidateSet('chats', 'last', 'memory', 'processes')][string]$Op)
+param([Parameter(Mandatory)][ValidateSet('chats', 'last', 'memory', 'processes', 'tails')][string]$Op)
 
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
@@ -48,6 +48,19 @@ switch ($Op) {
 				$out.WriteLine($path)
 				$out.WriteLine($Matches[1])
 			}
+		}
+	}
+	# Paths come in the same way. Each file answers with its path, as tail writes it, and its end.
+	'tails' {
+		$paths = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), $utf8
+		while ($null -ne ($path = $paths.ReadLine())) {
+			$lines = Open-Chat $path
+			if ($null -eq $lines) { continue }
+			$file = $lines.BaseStream
+			[void]$file.Seek(-[Math]::Min(2048, $file.Length), [System.IO.SeekOrigin]::End)
+			$out.WriteLine("==> $path <==")
+			$out.WriteLine($lines.ReadToEnd())
+			$lines.Dispose()
 		}
 	}
 	# Named as in /proc/meminfo; what can still be committed stands in for free swap.

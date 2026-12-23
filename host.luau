@@ -21,9 +21,6 @@ local function folder_key(path: string): string
 	return if windows then string.lower((string.gsub(path, "/", "\\"))) else path
 end
 
-local function instructions(name: string): string
-	return join(root, name, "AGENTS.md")
-end
 
 local ops = {}
 
@@ -47,15 +44,15 @@ function ops.create(data)
 	end
 	fs.mkdir(dir)
 	if data.about ~= "" then
-		fs.write(instructions(data.name), `# {data.name}\n\n{data.about}\n`)
+		fs.write(join(dir, "AGENTS.md"), `# {data.name}\n\n{data.about}\n`)
 	end
 	return { dir = dir }
 end
 
 function ops.instructions(data)
-	local path = instructions(data.name)
+	local path = join(data.dir, "AGENTS.md")
 	if not fs.exists(path) then
-		fs.write(path, `# {data.name}\n\n`)
+		fs.write(path, `# {string.match(data.dir, "[^/\\]+$") or data.dir}\n\n`)
 	end
 	return { path = path }
 end
@@ -107,8 +104,55 @@ local function read_chat(path: string, first: string, second: string, dirs)
 	return { path = path, cwd = session.cwd, title = without_icon(title.title), at = unix(title.updatedAt) or 0 }
 end
 
--- Chats run to many megabytes, so only their first two lines are read.
-function ops.chats(data, ev)
+-- When each file was last written in by the user or the assistant, by the end of the file:
+-- chats run to many megabytes. Failing that, when anything was last noted there.
+local function last_used(paths: { string }, done: ({ [string]: number }) -> ())
+	local argv, stdin
+	if windows then
+		argv, stdin = powershell("tails"), table.concat(paths, "\n")
+	else
+		-- The names come before each part only when there are several.
+		argv = { "tail", "-c", "2048", "/dev/null" }
+		table.move(paths, 1, #paths, #argv + 1, argv)
+	end
+	tern.process.run(argv, { stdin = stdin, timeout_ms = 20000 }):next(function(result)
+		local said, noted, path = {}, {}, nil
+		for line in string.gmatch(if result then result.stdout else "", "[^\r\n]+") do
+			local name = string.match(line, "^==> (.+) <==$")
+			if name then
+				path = name
+			elseif path then
+				local kind, iso = string.match(line, '^{"type":"([%w_]+)"'), string.match(line, '"timestamp":"([^"]+)"')
+				if kind and iso then
+					local where = if kind == "message" or kind == "model_usage" then said else noted
+					where[path] = iso
+				end
+			end
+		end
+		local at = {}
+		for _, name in paths do
+			local iso = said[name] or noted[name]
+			at[name] = iso and unix(iso)
+		end
+		done(at)
+	end)
+end
+
+-- The open chats' last use. A new one, with nothing said yet, goes by its name, which starts
+-- with the time it was made.
+function ops.times(data, ev)
+	last_used(data.paths, function(at)
+		for _, path in data.paths do
+			local day, hour, min, sec = string.match(path, "(%d+%-%d+%-%d+)T(%d+)%-(%d+)%-(%d+)[^/\\]*$")
+			at[path] = at[path] or (day and unix(`{day}T{hour}:{min}:{sec}`)) or 0
+		end
+		ev:reply({ at = at })
+	end)
+	return nil
+end
+
+-- The saved chats of some folders or, without any given, of all, the last used first.
+local function saved_chats(folders: { string }?, done)
 	local paths = {}
 	local function add(dir)
 		for _, name in fs.list(dir) do
@@ -118,9 +162,9 @@ function ops.chats(data, ev)
 		end
 	end
 	local dirs = nil
-	if data.dirs then
+	if folders then
 		dirs = {}
-		for _, cwd in data.dirs do
+		for _, cwd in folders do
 			local key = folder_key(cwd)
 			local dir = chat_dir(cwd)
 			if not dirs[key] and fs.exists(dir) then
@@ -136,8 +180,10 @@ function ops.chats(data, ev)
 		end
 	end
 	if #paths == 0 then
-		return { chats = {} }
+		done({})
+		return
 	end
+	-- Only their first two lines are read here.
 	local argv, stdin
 	if windows then
 		argv, stdin = powershell("chats"), table.concat(paths, "\n")
@@ -147,7 +193,7 @@ function ops.chats(data, ev)
 	end
 	tern.process.run(argv, { stdin = stdin, timeout_ms = 10000 }):next(function(result, err)
 		if err or result.status ~= 0 then
-			ev:reply({ error = tostring(err or result.stderr) })
+			done(nil, tostring(err or result.stderr))
 			return
 		end
 		local chats = {}
@@ -158,13 +204,39 @@ function ops.chats(data, ev)
 				table.insert(chats, chat)
 			end
 		end
-		table.sort(chats, function(a, b)
-			return a.at > b.at
+		local titled = {}
+		for _, chat in chats do
+			table.insert(titled, chat.path)
+		end
+		last_used(titled, function(at)
+			for _, chat in chats do
+				chat.at = at[chat.path] or chat.at
+			end
+			table.sort(chats, function(a, b)
+				return a.at > b.at
+			end)
+			done(chats)
 		end)
-		ev:reply({ chats = chats, now = os.time() })
+	end)
+end
+
+function ops.chats(data, ev)
+	saved_chats(data.dirs, function(chats, err)
+		ev:reply(if chats then { chats = chats, now = os.time() } else { error = err })
 	end)
 	return nil
 end
+
+ops.page = require("./page")({
+	saved_chats = saved_chats,
+	instructions = function(dir)
+		return join(dir, "AGENTS.md")
+	end,
+	projects_dirs = function()
+		return ops.list({ dirs = {} }).dirs
+	end,
+	home = home,
+})
 
 -- The strip of file tabs over the viewer. The window half says which files there are
 -- (op "tabs"), sometimes before the block has started.

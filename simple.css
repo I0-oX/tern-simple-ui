@@ -1,8 +1,10 @@
 /* Studio layout with side tabs: New chat, Files and Projects become named rows above the tabs. */
 html.lay-studio.tabs-v {
 	aside#sidebar:has(> .tn-vt-find) > nav.tn-vt {
-		margin-top: 152px;
+		margin-top: calc(224px + var(--simple-more, 0px));
 	}
+	/* A row more, for the memory button. */
+	&:has(#widgetbar .wg[data-widget='simple-ui/memory']:not(.blank)) { --simple-more: 36px; }
 	/* Project names read as headings: as large as the chats under them, and darker. */
 	#sidebar .nav-head {
 		color: var(--t1);
@@ -25,7 +27,7 @@ html.lay-studio.tabs-v {
 		margin: 0;
 	}
 	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add { top: 42px; }
-	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files { top: 114px; }
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files { top: 150px; }
 
 	/* Tern keeps room here for a Mac's window buttons, which a window drawing its own has at the right. */
 	&.csd:not(.csd-tl) nav#tabbar .tn-peers {
@@ -40,21 +42,45 @@ html.lay-studio.tabs-v {
 	}
 
 	/* New chat, Projects and Carly are the plugin's widgets, lifted out of the bar into the sidebar. */
-	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg:is([data-widget='simple-ui/new-chat'], [data-widget='simple-ui/projects'], [data-widget='simple-ui/carly'], [data-widget='simple-ui/memory']) {
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg:is([data-widget='simple-ui/new-chat'], [data-widget='simple-ui/projects'], [data-widget='simple-ui/carly'], [data-widget='simple-ui/memory'], [data-widget='simple-ui/search'], [data-widget='simple-ui/chats'], [data-widget='simple-ui/see-all']) {
 		position: fixed;
 		left: 10px;
-		top: 78px;
+		top: 114px;
 		width: 216px;
 		height: 34px;
 		margin: 0;
 		z-index: 20;
 	}
-	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/carly'] { top: 150px; }
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/carly'] { top: 186px; }
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/new-chat'] { top: 42px; }
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/search'] { top: 78px; }
 	/* Only while memory runs low: otherwise it is blank, which Tern shows as its name. The chats below make room for it. */
 	#widgetbar .wg:is([data-widget='simple-ui/memory'], [data-widget^='simple-ui/usage-']).blank { display: none !important; }
-	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/memory'] { top: 186px; }
-	body:has(#widgetbar .wg[data-widget='simple-ui/memory']:not(.blank)) aside#sidebar:has(> .tn-vt-find) > nav.tn-vt { margin-top: 188px; }
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/memory'] { top: 222px; }
+	/* The heading over the chats, with how to show them at its right. */
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/chats'] {
+		top: calc(236px + var(--simple-more, 0px));
+		height: 28px;
+		color: var(--t3);
+		font-weight: 500;
+		& .wg-ico { display: none; }
+		&::after {
+			content: '';
+			width: 16px;
+			height: 16px;
+			margin-left: auto;
+			background-color: currentColor;
+			mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23000'%20stroke-width='2'%20stroke-linecap='round'%3E%3Cpath%20d='M3%206h18M7%2012h10M10%2018h4'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
+		}
+	}
+	/* Shown by list.css, which knows where the chats end. */
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
+		display: none;
+		height: 30px;
+		color: var(--t3);
+		font-weight: 400;
+		& .wg-ico { display: none; }
+	}
 	body:has(#widgetbar .wg[data-widget='simple-ui/projects']) nav#tabbar > .tb-in:has(> .tb-files) #tn-session-tab {
 		display: none;
 	}
@@ -65,6 +91,9 @@ html.lay-studio.tabs-v {
 	#widgetbar .wg[data-widget='simple-ui/carly'],
 	#widgetbar .wg[data-widget='simple-ui/memory'],
 	#widgetbar .wg[data-widget='simple-ui/new-chat'],
+	#widgetbar .wg[data-widget='simple-ui/search'],
+	#widgetbar .wg[data-widget='simple-ui/chats'],
+	#widgetbar .wg[data-widget='simple-ui/see-all'],
 	aside#sidebar .tn-vt-find > .tn-vt-gear,
 	aside#sidebar > #tn-ib-badge-foot {
 		display: flex;
@@ -87,19 +116,12 @@ html.lay-studio.tabs-v {
 	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add::after { content: var(--simple-new_chat); }
 	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files::after { content: var(--simple-files); }
 
-	/* Foot: search on top, then Settings and Notifications by name. */
+	/* Foot: Settings and Notifications by name. Search is above, with the other buttons. */
 	aside#sidebar > .tn-vt-find {
-		flex-wrap: wrap;
 		height: auto;
-		row-gap: 6px;
 		margin-bottom: -10px;
 	}
-	aside#sidebar .tn-vt-find > .tn-vt-q {
-		order: -1;
-		flex: 1 0 100%;
-		height: 32px;
-		margin: 0;
-	}
+	aside#sidebar .tn-vt-find > .tn-vt-q { display: none; }
 	aside#sidebar .tn-vt-find > .tn-vt-gear,
 	aside#sidebar > #tn-ib-badge-foot {
 		width: 100%;
@@ -346,4 +368,141 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 	bottom: 1px;
 	width: auto;
 	height: 2px;
+}
+
+/* The page of projects (page.luau): a column in the middle, with cards. */
+[data-surface='plugin.simple-ui.page'] {
+	& .sp-page {
+		width: 100%;
+		max-width: 880px;
+		margin: 0 auto;
+		padding: 28px 28px 60px;
+		color: var(--t1);
+		font: 400 14px/1.5 var(--sans);
+	}
+	& .sp-top,
+	& .sp-acts,
+	& .sp-facts,
+	& .sp-box-top {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	& .sp-top { margin-bottom: 18px; }
+	& .sp-title {
+		overflow: hidden;
+		font-size: 24px;
+		font-weight: 600;
+		line-height: 1.3;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	& .sp-gap { flex: 1; }
+	& .sp-btn {
+		flex: none;
+		gap: 6px;
+		height: 32px;
+		padding: 0 12px;
+		border: 0;
+		border-radius: 8px;
+		background: var(--fill-2);
+		box-shadow: none;
+		color: var(--t1);
+		font: 500 13px/1 var(--sans);
+		&.main { background: var(--t1); color: var(--bg-1); }
+		&.quiet { background: transparent; color: var(--t2); }
+		&.quiet:hover { background: var(--fill-2); }
+		&.sp-x { width: 32px; padding: 0; justify-content: center; }
+	}
+	& .sp-icon { display: inline-flex; flex: none; }
+	& .sp-part { margin-top: 24px; }
+	& .sp-h {
+		color: var(--t2);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	& .sp-part > .sp-h { margin-bottom: 10px; }
+	& .sp-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+		gap: 12px;
+	}
+	& .sp-card {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 118px;
+		padding: 14px 16px;
+		border: 1px solid var(--l2);
+		border-radius: 12px;
+		background: var(--bg-1);
+		&:hover { border-color: var(--t3); }
+	}
+	& .sp-name { font-size: 15px; font-weight: 600; }
+	& .sp-about {
+		color: var(--t2);
+		font-size: 13px;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+	& .sp-card > .sp-about {
+		flex: 1;
+		max-height: 40px;
+		margin: 2px 0 10px;
+		overflow: hidden;
+	}
+	& .sp-fact { flex: none; color: var(--t3); font-size: 12px; }
+	& .sp-dot {
+		flex: none;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--accent);
+	}
+	& .sp-more { margin-top: 18px; }
+	& .sp-note { margin-top: 18px; color: var(--t3); }
+	& .sp-lead { margin: -10px 0 16px; }
+	& .sp-acts { margin-bottom: 22px; }
+	& .sp-cols {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		gap: 28px;
+	}
+	& .sp-col { flex: 1 1 340px; min-width: 0; }
+	& .sp-side {
+		display: flex;
+		flex: 1 1 240px;
+		flex-direction: column;
+		gap: 12px;
+		max-width: 420px;
+		min-width: 0;
+	}
+	& .sp-box {
+		padding: 12px 14px;
+		border: 1px solid var(--l2);
+		border-radius: 12px;
+	}
+	& .sp-box-top { justify-content: space-between; }
+	& .sp-box-top > .sp-btn { height: 26px; margin-right: -6px; padding: 0 8px; }
+	& .sp-list { margin-top: 8px; }
+	& .sp-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 38px;
+		margin: 0 -8px;
+		padding: 0 8px;
+		border-radius: 8px;
+		& > .sp-icon { color: var(--t3); }
+		&:hover { background: var(--fill-2); }
+	}
+	& .sp-side .sp-row { min-height: 30px; font-size: 13px; }
+	& .sp-row-l {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
 }

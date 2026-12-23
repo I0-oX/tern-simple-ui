@@ -1,0 +1,31 @@
+/* Every project's chats as one list. Tern's groups are taken apart, so that their rows are all laid
+   out by the sidebar, and window.luau gives each its place. */
+html.lay-studio.tabs-v #sidebar > nav.tn-vt {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+
+	& .nav-group,
+	& .nav-items,
+	& .nav-items > div {
+		display: contents !important;
+		visibility: visible !important;
+	}
+	& .nav-head { display: none; }
+	& .nav-items > div > * {
+		flex: none;
+		height: 36px;
+		margin: 0;
+		overflow: hidden;
+	}
+	/* Another machine's name, with its chats under it, after See all. */
+	& > .tn-vt-host {
+		order: 1000;
+		margin-top: 44px;
+	}
+}
+/* Right under the last chat. */
+html.lay-studio.tabs-v body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
+	display: flex;
+	top: calc(268px + var(--simple-more, 0px) + var(--simple-rows) * 36px);
+}
