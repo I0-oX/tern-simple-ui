@@ -1,0 +1,72 @@
+@import "titanium";
+
+/* Windows 11: Fluent's colors, corners and type, and Windows Terminal's palette. */
+:root {
+	color-scheme: dark;
+	--bg-2: #202020;
+	--bg-1: #1c1c1c;
+	--tv-bg: #272727;
+	--bg-4: #2d2d2d;
+	--bg-5: #343434;
+	--bg-6: #2c2c2c;
+	--tv-fg: #ffffff;
+	--t1: #ffffff;
+	--t2: #cfcfcf;
+	--t3: #a0a0a0;
+	--t4: #717171;
+	--accent: #60cdff;
+	--accent-ink: #60cdff;
+	--accent-fill: #0067c0;
+	--a1: #60cdff;
+	--a2: #0078d4;
+	--tv-cur: #ffffff;
+	--ok: #6ccb5f;
+	--bad: #ff99a4;
+	--warn: #fce100;
+	--r-chip: 4px;
+	--r-ctl: 4px;
+	--r-card: 8px;
+	--r-panel: 8px;
+	--sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', Selawik, 'Open Sans', 'Noto Sans', system-ui, sans-serif;
+	--mono: 'Cascadia Mono', 'Cascadia Code', 'CaskaydiaMono Nerd Font', 'CaskaydiaCove Nerd Font', Consolas, ui-monospace, monospace;
+	--ansi0: #0c0c0c;
+	--ansi1: #e74856;
+	--ansi2: #13a10e;
+	--ansi3: #c19c00;
+	--ansi4: #3b78ff;
+	--ansi5: #b86bc9;
+	--ansi6: #3a96dd;
+	--ansi7: #cccccc;
+	--ansi8: #767676;
+	--ansi9: #ff7b86;
+	--ansi10: #16c60c;
+	--ansi11: #f9f1a5;
+	--ansi12: #7aa7ff;
+	--ansi13: #d98be0;
+	--ansi14: #61d6d6;
+	--ansi15: #f2f2f2;
+}
+
+/* What is chosen has a short accent bar at its left. */
+#sidebar .nav-row.on {
+	position: relative;
+}
+#sidebar .nav-row.on::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: calc(50% - 8px);
+	width: 3px;
+	height: 16px;
+	border-radius: 2px;
+	background: var(--accent);
+}
+
+/* The main button is filled with the accent. */
+#widgetbar .wg[data-widget='simple-ui/new-chat'] {
+	background: #60cdff;
+	color: #000000;
+}
+#widgetbar .wg[data-widget='simple-ui/new-chat'] :is(.wg-ico, .wg-v) {
+	color: inherit;
+}

@@ -128,6 +128,39 @@ aside#sidebar .nav-row > .meta.keys {
 		}
 	}
 }
+/* With panes drawn as islands, each has a margin and an edge of its own: strip and viewer
+   share one island. */
+html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simple-ui.tabs']) > .tn-pane:not(.off, .tn-float) {
+	&:has([data-surface='plugin.simple-ui.tabs']) {
+		height: 43px !important;
+		padding-bottom: 0 !important;
+
+		/* The edge Tern draws around an island. */
+		&::before {
+			bottom: 0 !important;
+			border-bottom: 0 !important;
+		}
+
+		& > .tn-body {
+			height: auto !important;
+			border-bottom: 0 !important;
+		}
+	}
+	&.edge-r:not(.edge-t, .edge-l) {
+		top: 43px !important;
+		height: calc(100% - 43px) !important;
+		padding-top: 0 !important;
+
+		&::before {
+			top: 0 !important;
+			border-top: 0 !important;
+		}
+
+		& > .tn-body {
+			border-top: 0 !important;
+		}
+	}
+}
 /* The divider between the two stays where Tern put it, across the viewer. */
 .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simple-ui.tabs']) > .tn-div.col {
 	display: none !important;
