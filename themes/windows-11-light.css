@@ -1,34 +1,41 @@
 @import "light";
 
-/* Windows 11: Fluent's colors, corners and type, and Windows Terminal's palette. */
+/* Windows 11: WinUI's colors and corners over a blue Mica, Segoe UI, and Windows Terminal's palette. */
 :root {
 	color-scheme: light;
-	--bg-2: #f3f3f3;
-	--bg-1: #ebebeb;
-	--tv-bg: #fbfbfb;
-	--bg-4: #f6f6f6;
-	--bg-5: #efefef;
-	--bg-6: #ffffff;
+	--bg-2: #cfdcec;
+	--bg-1: #eef3f9;
+	--tv-bg: #f3f6fb;
+	--bg-4: #fcfcfd;
+	--bg-5: #e9eef5;
+	--bg-6: #f9fafc;
 	--tv-fg: #1b1b1b;
 	--t1: #1b1b1b;
-	--t2: #484848;
-	--t3: #666666;
-	--t4: #9b9b9b;
+	--t2: #45484d;
+	--t3: #575b63;
+	--t4: #868b94;
 	--accent: #005fb8;
 	--accent-ink: #003e92;
 	--accent-fill: #005fb8;
+	--accent-tint: rgba(0, 0, 0, 0.05);
 	--a1: #0078d4;
 	--a2: #003e92;
 	--tv-cur: #1b1b1b;
 	--ok: #0f7b0f;
 	--bad: #c42b1c;
 	--warn: #9d5d00;
-	--r-chip: 4px;
-	--r-ctl: 4px;
-	--r-card: 8px;
-	--r-panel: 8px;
-	--sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', Selawik, 'Open Sans', 'Noto Sans', system-ui, sans-serif;
-	--mono: 'Cascadia Mono', 'Cascadia Code', 'CaskaydiaMono Nerd Font', 'CaskaydiaCove Nerd Font', Consolas, ui-monospace, monospace;
+	--win-mica: #cdddec;
+	--win-base: #d6dfee;
+	--win-hover: rgba(0, 0, 0, 0.03);
+	--win-subtle: rgba(0, 0, 0, 0.06);
+	--win-control: rgba(255, 255, 255, 0.7);
+	--win-stroke: rgba(0, 0, 0, 0.06);
+	--win-strong: rgba(0, 0, 0, 0.45);
+	--win-raised: #f0f5f9;
+	--win-card: #fcfcfd;
+	--win-shadow: rgba(0, 0, 0, 0.14);
+	--win-folder: #e8a200;
+	--win-purple: #8b3fb5;
 	--ansi0: #0c0c0c;
 	--ansi1: #c50f1f;
 	--ansi2: #0f7b0f;
@@ -45,13 +52,41 @@
 	--ansi13: #b4009e;
 	--ansi14: #007a7a;
 	--ansi15: #1b1b1b;
+	--r-chip: 4px;
+	--r-ctl: 4px;
+	--r-card: 8px;
+	--r-panel: 8px;
+	--sans: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', Selawik, 'Open Sans', 'Noto Sans', system-ui, sans-serif;
+	--mono: 'Cascadia Mono', 'Cascadia Code', 'CaskaydiaMono Nerd Font', 'CaskaydiaCove Nerd Font', Consolas, ui-monospace, monospace;
 }
 
-/* What is chosen has a short accent bar at its left. */
-#sidebar .nav-row.on {
-	position: relative;
+/* Mica: the window takes a tint from the wallpaper, and pages sit on it a shade lighter. */
+body {
+	background: linear-gradient(120deg, var(--win-mica), var(--bg-2) 45%, var(--win-base));
 }
-#sidebar .nav-row.on::before {
+
+/* Windows doesn't darken the half of a window not being typed in. */
+.tn-pane > .tn-body > .tn-veil {
+	display: none;
+}
+
+/* What is chosen has a faint fill and a short accent bar at its left. */
+#sidebar .nav-row,
+.pf-nav .nav-row {
+	border-color: transparent;
+	box-shadow: none;
+}
+#sidebar .nav-row:hover,
+.pf-nav .nav-row:hover {
+	background: var(--win-hover);
+}
+#sidebar .nav-row.on,
+.pf-nav .nav-row.on {
+	position: relative;
+	background: var(--win-subtle);
+}
+#sidebar .nav-row.on::before,
+.pf-nav .nav-row.on::before {
 	content: "";
 	position: absolute;
 	left: 0;
@@ -62,11 +97,100 @@
 	background: var(--accent);
 }
 
-/* The main button is filled with the accent. */
+/* New chat is a raised button, as in Copilot. */
 #widgetbar .wg[data-widget='simple-ui/new-chat'] {
-	background: #005fb8;
-	color: #ffffff;
+	border-radius: 8px;
+	background: var(--win-raised);
+	box-shadow: 0 1px 3px var(--win-shadow), inset 0 0 0 1px var(--win-stroke);
+	color: var(--t1);
 }
-#widgetbar .wg[data-widget='simple-ui/new-chat'] :is(.wg-ico, .wg-v) {
-	color: inherit;
+#widgetbar .wg[data-widget='simple-ui/new-chat']:hover {
+	background: color-mix(in srgb, var(--win-raised) 80%, transparent);
+}
+
+/* Icons have colors, as in Settings, and folders are Explorer's yellow. */
+#widgetbar .wg[data-widget='simple-ui/projects'] .wg-ico svg,
+.ft-row.dir .ft-ic svg {
+	color: var(--win-folder);
+}
+#widgetbar .wg[data-widget='simple-ui/new-chat'] .wg-ico svg,
+nav#tabbar .tb-files svg {
+	color: var(--accent);
+}
+#widgetbar .wg[data-widget='simple-ui/carly'] .wg-ico svg {
+	color: var(--win-purple);
+}
+
+/* The search field has a stronger line below, in the accent while typing. */
+#sidebar .tn-vt-q {
+	border: 1px solid var(--win-stroke);
+	border-bottom-color: var(--win-strong);
+	border-radius: 4px;
+	background: var(--win-control);
+	box-shadow: none;
+}
+#sidebar .tn-vt-q:focus-within {
+	border-bottom-color: var(--accent);
+	box-shadow: inset 0 -1px var(--accent);
+}
+
+/* The message box floats over the page, and what the user said is a card. */
+.sf-dock [data-role^='omp.editor'] {
+	border: 1px solid var(--win-stroke);
+	border-radius: 14px;
+	background: var(--win-card);
+	box-shadow: 0 4px 12px var(--win-shadow);
+}
+.sf-main .sf-card[data-role='omp.user'] > .sf-card-body {
+	border: 1px solid var(--win-stroke);
+	border-radius: 8px;
+	background: var(--win-card);
+}
+
+/* File tabs: the one shown is part of its page, the rest lie on the window. */
+.tn-pane:has([data-surface='plugin.simple-ui.tabs']) {
+	background: none;
+}
+.tn-pane:has([data-surface='plugin.simple-ui.tabs'])::before {
+	display: none;
+}
+.tn-pane:has([data-surface='plugin.simple-ui.tabs']) > .tn-body {
+	background: none;
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] {
+	padding: 5px 0 0;
+	background: none;
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] .sf-tabs {
+	gap: 0;
+	height: 34px;
+	padding: 0 8px;
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] .kit-tab-item {
+	position: relative;
+	height: 34px;
+	padding-right: 8px;
+	border-radius: 8px 8px 0 0;
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] .kit-tab-item:hover {
+	background: var(--win-hover);
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] .kit-tab-item:has(> .on) {
+	background: var(--tv-bg);
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] .kit-tab-item:has(> .on)::before,
+.sf-main[data-surface='plugin.simple-ui.tabs'] .kit-tab-item:has(> .on)::after {
+	content: "";
+	position: absolute;
+	bottom: 0;
+	width: 8px;
+	height: 8px;
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] .kit-tab-item:has(> .on)::before {
+	left: -8px;
+	background: radial-gradient(circle at 0 0, transparent 7.5px, var(--tv-bg) 8px);
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] .kit-tab-item:has(> .on)::after {
+	right: -8px;
+	background: radial-gradient(circle at 100% 0, transparent 7.5px, var(--tv-bg) 8px);
 }

@@ -697,9 +697,8 @@ tern.command({
 	end,
 })
 
--- Only the project being used shows its chats: going to another folds the rest, and a
--- click on a folded one still looks inside. Tern folds all or none, so
--- folds.css keeps the current one open.
+-- Going to a project folds the others, and a click on a folded one still looks inside.
+-- Tern folds all or none, so folds.css keeps open the current one and those with a chat at work.
 local shown_project
 
 local function folds_others(): boolean

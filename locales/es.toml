@@ -51,7 +51,7 @@ none = "Aquí todavía no hay chats anteriores"
 
 [folds]
 title = "Contraer o no los proyectos en los que no estás"
-description = "Al cambiar de proyecto, los demás se contraen solos en la barra lateral"
+description = "Al cambiar de proyecto, los demás se contraen solos, salvo los que tienen un chat trabajando"
 on = "Los proyectos en los que no estás se contraen solos"
 off = "Los proyectos ya no se contraen solos"
 

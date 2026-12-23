@@ -1,10 +1,13 @@
-/* The current project stays open while the others are folded (window.luau). */
-#sidebar .nav-group.g-sp-cur.collapsed > .nav-items {
-	display: block !important;
-	height: auto !important;
-	visibility: visible !important;
-	opacity: 1 !important;
-}
-#sidebar .nav-group.g-sp-cur.collapsed > .nav-head > .chev {
-	transform: none !important;
+/* These stay open while the others are folded (window.luau): the current project, and any with
+   a chat at work or waiting for an answer, until it is done. */
+#sidebar .nav-group.collapsed:is(.g-sp-cur, :has(.nav-row.working), :has(.nav-row .tn-dk-c[data-st='waiting'])) {
+	& > .nav-items {
+		display: block !important;
+		height: auto !important;
+		visibility: visible !important;
+		opacity: 1 !important;
+	}
+	& > .nav-head > .chev {
+		transform: none !important;
+	}
 }
