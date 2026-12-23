@@ -1327,6 +1327,7 @@ local function folds_others(): boolean
 end
 
 -- The groups in the sidebar carry no name, but they are in the sessions' order.
+local folds_css = tern.fs.read("folds.css")
 local kept_open
 local function keep_open(cx)
 	local css = ""
@@ -1337,10 +1338,7 @@ local function keep_open(cx)
 				table.insert(places, `:nth-child({place} of .nav-group)`)
 			end
 		end
-		css = tern.fs.read("folds.css")
-		if #places > 0 then
-			css = string.gsub(css, "%.recent,", `{table.concat(places, ", ")},`)
-		end
+		css = if #places > 0 then string.gsub(folds_css, "%.recent,", `{table.concat(places, ", ")},`) else folds_css
 	end
 	if css ~= kept_open then
 		kept_open = css
@@ -1370,8 +1368,12 @@ local function fold_projects(cx)
 	keep_open(cx)
 end
 
--- A plugin loaded into an open window gets no window_start.
-tern.timer(0, fold_projects)
+-- Tern's word of a change of project can come seconds late, so it is looked for as well.
+local function watch_project(cx)
+	fold_projects(cx)
+	tern.timer(1000, watch_project)
+end
+tern.timer(0, watch_project)
 for _, event in { "focus", "tab_created", "tab_closed", "session_ended" } do
 	tern.on(event, function(_ev, cx)
 		fold_projects(cx)
