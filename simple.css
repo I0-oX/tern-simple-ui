@@ -273,9 +273,9 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 }
 
 /* Claude's limits, laid out as Tern's own card for them: the account under the name, when it was
-   read at the top right with a button to read it again, and each limit's time left by its name. */
+   read at the top right with a button to read it again, and under each limit when it renews. */
 .wgc[data-widget='simple-ui/claude'] {
-	width: 352px;
+	width: 380px;
 	& .wgc-head {
 		height: 48px;
 		align-items: flex-start;
@@ -301,7 +301,7 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 		position: absolute;
 		right: 10px;
 		top: -36px;
-		width: 180px;
+		width: 200px;
 		flex-wrap: nowrap;
 		.wgc-plugin-v { text-align: right; }
 	}
@@ -327,16 +327,9 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 		}
 	}
 	& [data-id^='renews-'] {
-		position: relative;
-		left: 20px;
-		top: -33px;
-		width: 240px;
-		height: 0;
-		min-height: 0;
-		overflow: visible;
+		padding: 0 0 6px;
 		.wgc-plugin-v { font-size: 11px; }
 	}
-	& [data-id^='renews-long-'] { left: 60px; }
 	& [data-id^='reset-'] .wgc-plugin-act {
 		color: var(--t1);
 		background: var(--fill-2);

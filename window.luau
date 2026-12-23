@@ -373,6 +373,33 @@ local function limit_name(id: string): string?
 	return window and (if model == "" then window else `{window} {string.upper(string.sub(model, 1, 1))}{string.sub(model, 2)}`)
 end
 
+-- The same limit in full, for the card: "7-day Fable limit".
+local function limit_title(id: string): string
+	local count, unit, model = string.match(id, "^anthropic:(%d+)([hd]):?(%a*)$")
+	if not count then
+		return limit_name(id) or id
+	end
+	local window = t(if unit == "h" then "claude.hours" else "claude.days", { count = tonumber(count) })
+	if model == "" then
+		return t("claude.limit", { window = window })
+	end
+	return t("claude.limit_model", { window = window, model = string.upper(string.sub(model, 1, 1)) .. string.sub(model, 2) })
+end
+
+-- What a reset does to the limits on the card; it may also clear some that aren't shown there.
+local function clears_text(account, reset): string
+	local cleared = {}
+	for _, limit in account.limits do
+		if table.find(reset.clears, limit.id) then
+			table.insert(cleared, limit_title(limit.id))
+		end
+	end
+	if #cleared == #account.limits then
+		return t("claude.clears_all")
+	end
+	return t("claude.clears", { limits = tern.i18n.list(cleared) })
+end
+
 -- "3d15h", as Tern writes what is left of a limit's window.
 local function left(at: number): string
 	local minutes = math.max(0, math.ceil((at - os.time()) / 60))
@@ -394,30 +421,29 @@ local function claude_card()
 		})
 		table.insert(card, {
 			id = `read-{i}`,
-			text = if claude.busy then t("claude.reading") else tern.i18n.ago(account.read, { form = "prose", now = os.time() }),
+			text = if claude.busy
+				then t("claude.reading")
+				else t("claude.read", { ago = tern.i18n.ago(account.read, { form = "prose", now = os.time() }) }),
 			actions = { { id = "refresh", label = t("claude.refresh") } },
 		})
 		table.insert(card, { heading = true, text = t("claude.limits") })
 		for n, limit in account.limits do
-			local name = limit_name(limit.id) or limit.id
 			table.insert(card, {
 				id = `limit-{i}-{n}`,
-				label = name,
-				text = tern.i18n.number(limit.used, { percent = true }),
+				label = limit_title(limit.id),
+				text = t("claude.used", { percent = tern.i18n.number(limit.used, { percent = true }) }),
 				meter = limit.used,
 				tone = if limit.used >= 0.9 then "error" elseif limit.used >= 0.75 then "warn" else nil,
 			})
-			if limit.at then
-				table.insert(card, { id = `renews-{if #name > 2 then "long" else "short"}-{i}-{n}`, text = `{left(limit.at)} · {moment(limit.at)}` })
+			if limit.used == 0 then
+				table.insert(card, { id = `renews-{i}-{n}`, text = t("claude.unused") })
+			elseif limit.at then
+				table.insert(card, { id = `renews-{i}-{n}`, text = t("claude.renews", { moment = moment(limit.at), left = left(limit.at) }) })
 			end
 		end
 		table.insert(card, { heading = true, text = t("claude.resets"), label = tostring(#account.resets) })
 		for n, reset in account.resets do
 			local id = `reset-{i}-{n}`
-			local clears = {}
-			for _, limit in reset.clears do
-				table.insert(clears, limit_name(limit))
-			end
 			local asking = reset.target and claude.asking == reset.target
 			local spending = reset.target and claude.spending == reset.target
 			local actions = nil
@@ -431,7 +457,7 @@ local function claude_card()
 				text = if spending
 					then t("claude.spending")
 					elseif asking then t("claude.sure")
-					else t("claude.clears", { limits = tern.i18n.list(clears) }),
+					else clears_text(account, reset),
 				actions = actions,
 			})
 			if reset.at then

@@ -67,7 +67,7 @@ Find them by name with `Ctrl+Shift+P`:
 tern plugin remove simple-ui
 ```
 
-The settings changed by the simple view stay as they are; you can change them in Settings.
+The settings changed by the simple view stay as they are; you can change them in Settings. Its Claude limits leave the bar with it: to get Tern's own back, add its Claude usage widget from **Edit widgets**.
 
 ## License
 
