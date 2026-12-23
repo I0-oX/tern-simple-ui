@@ -159,6 +159,38 @@ aside#sidebar .nav-row > .meta.keys {
 		}
 	}
 }
+/* Tern rounds an island only at the window's corners. Here each has its four. */
+html.dense-islands .tn-stage > .tn-pane:not(.pip, .glimpse, .tn-float) {
+	--tn-focus-l: 1px;
+	--tn-focus-r: 1px;
+
+	&:not(.headed, .edge-t.edge-l)::before,
+	&:not(.headed, .edge-t.edge-l) > .tn-body {
+		border-top-left-radius: var(--tn-card-r);
+	}
+	&:not(.headed, .edge-t.edge-r)::before,
+	&:not(.headed, .edge-t.edge-r) > .tn-body {
+		--tv-corner-tr: var(--tn-card-r);
+		border-top-right-radius: var(--tn-card-r);
+	}
+	&:not(.foot.edge-l)::before,
+	&:not(.foot.edge-l) > .tn-body {
+		border-bottom-left-radius: var(--tn-card-r);
+	}
+	&:not(.foot.edge-r)::before,
+	&:not(.foot.edge-r) > .tn-body {
+		--tv-corner-br: var(--tn-card-r);
+		border-bottom-right-radius: var(--tn-card-r);
+	}
+	&.headed::before {
+		border-top-left-radius: var(--tn-card-r);
+		border-top-right-radius: var(--tn-card-r);
+	}
+	&.headed > .tn-head {
+		border-top-left-radius: var(--tn-focus-radius);
+		border-top-right-radius: var(--tn-focus-radius);
+	}
+}
 /* With panes drawn as islands, each has a margin and an edge of its own: strip and viewer
    share one island. */
 html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simple-ui.tabs']) > .tn-pane:not(.off, .tn-float) {
@@ -170,11 +202,15 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 		&::before {
 			bottom: 0 !important;
 			border-bottom: 0 !important;
+			border-bottom-left-radius: 0 !important;
+			border-bottom-right-radius: 0 !important;
 		}
 
 		& > .tn-body {
 			height: auto !important;
 			border-bottom: 0 !important;
+			border-bottom-left-radius: 0 !important;
+			border-bottom-right-radius: 0 !important;
 		}
 	}
 	&.edge-r:not(.edge-t, .edge-l) {
@@ -185,10 +221,15 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 		&::before {
 			top: 0 !important;
 			border-top: 0 !important;
+			border-top-left-radius: 0 !important;
+			border-top-right-radius: 0 !important;
 		}
 
 		& > .tn-body {
+			--tv-corner-tr: 0px;
 			border-top: 0 !important;
+			border-top-left-radius: 0 !important;
+			border-top-right-radius: 0 !important;
 		}
 	}
 }
