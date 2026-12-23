@@ -1417,6 +1417,44 @@ tern.override("files", function(cx)
 	return true
 end)
 
+-- Closes a strip's files, and the strip with them. One with changes yet to be saved stays, and
+-- Tern asks about it.
+local function close_files(cx, group)
+	local unsaved, clean = nil, {}
+	for _, file in group.files do
+		if cx.session:read(file.pane).dirty then
+			unsaved = unsaved or file.pane
+		else
+			table.insert(clean, file.pane)
+		end
+	end
+	if unsaved then
+		show_file(cx, group, unsaved)
+	end
+	for _, id in clean do
+		cx.layout:close(id)
+	end
+	if unsaved then
+		cx:command("close_pane")
+	end
+	refresh_tabs(cx)
+end
+
+tern.command({
+	id = "close_files",
+	title = t("files.close_all_title"),
+	icon = "x",
+	run = function(cx)
+		local focused = cx.session:focused()
+		local here = focused and cx.session:tab_of(focused)
+		for _, group in file_groups(cx) do
+			if group.tab == here then
+				close_files(cx, group)
+			end
+		end
+	end,
+})
+
 -- The strip's clicks arrive as links: a block has no other way to reach its window.
 tern.route.link(function(link, cx)
 	local page_act, rest = string.match(link.url, "^simple%-ui://page/(%a+)/?(.*)$")
@@ -1434,6 +1472,10 @@ tern.route.link(function(link, cx)
 	end
 	local pane = tonumber(id)
 	for _, group in file_groups(cx) do
+		if act == "all" and group.strip == pane then
+			close_files(cx, group)
+			break
+		end
 		for _, file in group.files do
 			if file.pane == pane then
 				if act == "show" then

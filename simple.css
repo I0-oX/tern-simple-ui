@@ -253,7 +253,33 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 	padding: 6px 8px !important;
 	overflow: hidden !important;
 
+	display: flex !important;
+	flex-direction: row !important;
+	align-items: center;
+	gap: 8px;
+
+	& .close-all {
+		display: flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 26px;
+		height: 26px;
+		padding: 0;
+		border: 0;
+		border-radius: var(--r-ctl);
+		background: none;
+		color: var(--t3);
+
+		&:hover {
+			background: var(--l1);
+			color: var(--t1);
+		}
+	}
 	& .sf-tabs {
+		flex: 1 1 0 !important;
+		width: 0 !important;
+		min-width: 0 !important;
 		align-items: center;
 		gap: 2px;
 		height: 26px;

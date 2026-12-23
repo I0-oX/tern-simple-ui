@@ -109,6 +109,8 @@ off = "Projects no longer fold on their own"
 
 [files]
 close = "Close {name}"
+close_all = "Close all"
+close_all_title = "Close all open files"
 
 [usage]
 description = "What you've used, when it renews, and your saved resets"

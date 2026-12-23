@@ -257,7 +257,12 @@ tern.block.define("tabs", {
 			local kind = string.lower(string.match(name, "%.(%w+)$") or "")
 			table.insert(items, { id = item.id, label = name, icon = if item.folder then "folder" else icons[kind] or "file", title = item.path, close = tern.i18n.t("files.close", { name = name }) })
 		end
-		return { main = tern.ui.node("col", {}, { tern.ui.node("tabs", { key = "files", items = items, active = state.active }) }) }
+		local row = { tern.ui.node("tabs", { key = "files", items = items, active = state.active }) }
+		if #items > 1 then
+			local all = tern.i18n.t("files.close_all")
+			table.insert(row, tern.ui.node("el", { tag = "button", class = "close-all", title = all, aria = all, actions = { click = "close-all" } }, { tern.ui.node("icon", { name = "x" }) }))
+		end
+		return { main = tern.ui.node("col", {}, row) }
 	end,
 	title = function()
 		return tern.i18n.t("sidebar.files")
@@ -267,6 +272,8 @@ tern.block.define("tabs", {
 			cx:open(`simple-ui://show/{ev.item}`)
 		elseif ev.act == "close-tab" then
 			cx:open(`simple-ui://close/{ev.value}`)
+		elseif ev.act == "close-all" then
+			cx:open(`simple-ui://all/{cx.pane}`)
 		end
 	end,
 	save = function(state)

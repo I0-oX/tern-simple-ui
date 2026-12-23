@@ -113,6 +113,8 @@ off = "Los proyectos ya no se contraen solos"
 
 [files]
 close = "Cerrar {name}"
+close_all = "Cerrar todo"
+close_all_title = "Cerrar todos los archivos abiertos"
 
 [usage]
 description = "Lo que has usado, cuándo se renueva y tus reinicios guardados"
