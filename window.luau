@@ -88,6 +88,21 @@ local function new_project(cx)
 		end)
 end
 
+-- The page of projects (the "page" block in page.luau). It covers the chat on screen, which
+-- comes back when it closes. What it covers is kept, for a reload.
+type Over = { page: number, view: string, tab: number?, title: string?, chat: number? }
+
+local function page_over(cx): Over?
+	local over = tern.kv.get("page_over")
+	return if over and cx.session:pane(over.page) then over else nil
+end
+
+-- The tab a chat is in. Tern takes the one under the page out of its tab, but it is still there.
+local function chat_tab(cx, chat: number): number?
+	local over = page_over(cx)
+	return if over and over.chat == chat then over.tab else cx.session:tab_of(chat)
+end
+
 type Chat = { path: string, cwd: string }
 type Project = { id: number, name: string, dirs: { string }, chats: { Chat }? }
 
@@ -138,7 +153,7 @@ local function remember(cx): { Project }
 	end
 	local chats = {}
 	for _, agent in cx.agents:list() do
-		local tab = cx.session:tab_of(agent.pane)
+		local tab = chat_tab(cx, agent.pane)
 		local project = tab and by_id[session_of[tab]]
 		if project and agent.cwd and agent.cwd ~= "" then
 			if not table.find(project.dirs, agent.cwd) then
@@ -312,16 +327,6 @@ local function find_chat(cx)
 	end)
 end
 
--- The page of projects (the "page" block in page.luau). It covers the chat on screen, which
--- comes back when it closes.
--- comes back when it closes. What it covers is kept, for a reload.
-type Over = { page: number, view: string, tab: number?, title: string?, chat: number? }
-
-local function page_over(cx): Over?
-	local over = tern.kv.get("page_over")
-	return if over and cx.session:pane(over.page) then over else nil
-end
-
 local function page_pane(cx): number?
 	local over = page_over(cx)
 	return over and over.page
@@ -352,9 +357,10 @@ local function chats_had(project: Project): { Chat }
 	return chats
 end
 
--- Says to the page what only the window knows: what is open. `view` also takes it there.
-local function tell_page(cx, view: string?)
-	local pane = page_pane(cx)
+-- Says to the page what only the window knows: what is open. `view` also takes it there. One
+-- just started asks for it by its own `page`, as Tern may not know of it yet.
+local function tell_page(cx, view: string?, page: number?)
+	local pane = page or page_pane(cx)
 	if not pane then
 		return
 	end
@@ -389,7 +395,7 @@ local function tell_page(cx, view: string?)
 			table.insert(hosts, { name = host.name, connected = host.state == "connected", sessions = sessions })
 		end
 	end
-	cx.hosts:send("local", { op = "page", pane = pane, view = view, projects = projects, open = open, hosts = hosts })
+	ask(cx, { op = "page", pane = pane, view = view, projects = projects, open = open, hosts = hosts }, function() end)
 end
 
 local function open_page(cx, view: string)
@@ -416,8 +422,8 @@ local function open_page(cx, view: string)
 		local over = page_over(cx)
 		over.view = view
 		tern.kv.set("page_over", over)
+		tell_page(cx, view)
 	end
-	tell_page(cx, view)
 	if page then
 		cx.layout:focus(page)
 	end
@@ -439,6 +445,10 @@ local function open_session(cx, name: string)
 end
 
 local page_acts = {}
+
+function page_acts.ready(cx, page: string)
+	tell_page(cx, nil, tonumber(page))
+end
 
 function page_acts.create(cx)
 	new_project(cx)
@@ -492,21 +502,26 @@ function page_acts.restore(cx, name: string)
 	end
 end
 
-function page_acts.close(cx, name: string)
-	local session = open_session(cx, name)
-	if not session then
-		return
-	end
+-- Says so and returns true when a chat of this session is at work or waiting for an answer.
+local function warn_busy(cx, session: number): boolean
 	local tabs = {}
 	for _, tab in cx.session:tabs() do
-		tabs[tab.id] = tab.session == session.id
+		tabs[tab.id] = tab.session == session
 	end
 	for _, agent in cx.agents:list() do
-		local tab = cx.session:tab_of(agent.pane)
+		local tab = chat_tab(cx, agent.pane)
 		if tab and tabs[tab] and agent.state ~= "idle" and agent.state ~= "exited" then
 			cx:toast("warn", t("page.busy"), t("page.busy_hint"))
-			return
+			return true
 		end
+	end
+	return false
+end
+
+function page_acts.close(cx, name: string)
+	local session = open_session(cx, name)
+	if not session or warn_busy(cx, session.id) then
+		return
 	end
 	pick(cx, t("page.close_sure", { name = name }), "folder", {
 		{
@@ -514,6 +529,10 @@ function page_acts.close(cx, name: string)
 			detail = t("page.close_hint"),
 			icon = "x",
 			run = function(cx)
+				-- One may have started while this was asked.
+				if warn_busy(cx, session.id) then
+					return
+				end
 				remember(cx)
 				cx.sessions:close(session.id)
 				tell_page(cx)
@@ -662,7 +681,7 @@ local function mark_seen(cx)
 	local focused = cx.session:focused()
 	local here = focused and cx.session:tab_of(focused)
 	for _, agent in cx.agents:list() do
-		if agent.focused or (here and agent.tab == here) then
+		if agent.focused or (here and chat_tab(cx, agent.pane) == here) then
 			seen[agent.pane] = tern.now()
 		end
 	end
@@ -679,7 +698,7 @@ local function sleep_chats(cx, minutes: number, done)
 	local before = tern.now() - minutes * 60000
 	for _, agent in cx.agents:list() do
 		local rested = (seen[agent.pane] or 0) <= before
-		if agent.state == "idle" and rested and not agent.focused and agent.tab ~= here and agent.pid then
+		if agent.state == "idle" and rested and not agent.focused and chat_tab(cx, agent.pane) ~= here and agent.pid then
 			table.insert(idle, { pane = agent.pane, pid = agent.pid })
 		end
 	end
@@ -1524,7 +1543,7 @@ local function off_screen(cx): { [number]: { pid: number?, tab: number } }
 	end
 	local chats = {}
 	for _, agent in cx.agents:list() do
-		local tab = cx.session:tab_of(agent.pane)
+		local tab = chat_tab(cx, agent.pane)
 		if agent.state == "idle" and tab and tab ~= here and not held[tab] then
 			chats[agent.pane] = { pid = agent.pid, tab = tab }
 		end
@@ -1796,8 +1815,7 @@ local function list_chats(cx)
 		tern.kv.set("page_over", nil)
 	end
 	for _, agent in cx.agents:list() do
-		-- One under the page is out of its tab.
-		local tab = if over and over.chat == agent.pane then over.tab else cx.session:tab_of(agent.pane)
+		local tab = chat_tab(cx, agent.pane)
 		local file = agent.omp_session_file
 		local at = nil
 		if agent.state == "working" or agent.state == "waiting_input" then
@@ -1923,10 +1941,6 @@ local function watch_project(cx)
 	refresh_list(cx)
 	tern.timer(1000, watch_project)
 end
--- After a reload, a page left open has to be told again what is open.
-tern.timer(1000, function(cx)
-	tell_page(cx)
-end)
 tern.timer(0, watch_project)
 for _, event in { "focus", "tab_created", "tab_closed", "session_ended", "agent_state" } do
 	tern.on(event, function(_ev, cx)

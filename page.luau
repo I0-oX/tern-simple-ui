@@ -66,8 +66,6 @@ return function(env: {
 })
 	local fs = tern.fs
 	local pages = {}
-	-- What the window half says before the block has started.
-	local early = {}
 
 	-- What a project is about: the first lines of its instructions that aren't a heading.
 	local function about(dir: string?): string?
@@ -415,11 +413,12 @@ return function(env: {
 			local page = { state = state, cx = cx }
 			pages[cx.pane] = page
 			cx:frame({ { "focus", "main.body.search" } })
-			if early[cx.pane] then
-				state.told = early[cx.pane]
-				early[cx.pane] = nil
-				load(page)
-			end
+			-- Asked for from here, so that it also comes when this half alone starts over.
+			tern.timer(0, function()
+				if pages[cx.pane] == page then
+					page.cx:open(`simple-ui://page/ready/{cx.pane}`)
+				end
+			end)
 			return state
 		end,
 		view = function(state, _cx)
@@ -495,8 +494,6 @@ return function(env: {
 		local page = pages[data.pane]
 		if page then
 			tell(page, data)
-		else
-			early[data.pane] = data
 		end
 		return {}
 	end
