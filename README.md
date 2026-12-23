@@ -7,7 +7,7 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 ## What changes
 
 - **A sidebar with names:** New chat, Search, Projects, Files, Carly, Settings and Notifications.
-- **Your chats in one list:** those of every project, the last used first, in a list that scrolls, with **See all** under it. The button beside **Chats** groups them by project instead, where the last 3 projects you used stay open.
+- **Your chats in one list:** those of every project, each with its project's name under it, the last used first, in a list that scrolls, with **See all** under it. The button beside **Chats** groups them by project instead, where the last 3 projects you used stay open.
 - **A page of projects:** a card for each, with a search. Inside, its chats, its instructions and its files. New ones are folders in `Documents/Projects`.
 - **Closed projects come back:** reopen one with the chats it had, open one of them or start another. Every folder with chats is there, however long ago you closed them.
 - **A real file browser:** Files opens Tern's own, with icons, columns, previews and back and forward, beside the chat. Pressing it again closes it.

@@ -1861,7 +1861,7 @@ local function list_chats(cx)
 	end
 	local focused = cx.session:focused()
 	local current = focused and cx.session:tab_of(focused)
-	local rows, away = {}, {}
+	local css, rows, away = { list_css }, {}, {}
 	for group, session in cx.sessions:list() do
 		local own = tabs[session.id] or {}
 		table.sort(own, function(a, b)
@@ -1873,13 +1873,15 @@ local function list_chats(cx)
 				order = #rows + #away,
 				path = `#sidebar .nav-group:nth-child({group} of .nav-group) > .nav-items > div > :nth-child({place})`,
 			}
+			if place == 1 then
+				table.insert(css, `#sidebar .nav-group:nth-child({group} of .nav-group) \{ --simple-project: {tern.json.encode(session.name)}; \}`)
+			end
 			table.insert(if session.host == here then rows else away, row)
 		end
 	end
 	table.sort(rows, function(a, b)
 		return if a.at == b.at then a.order < b.order else a.at > b.at
 	end)
-	local css = { list_css }
 	for i, row in rows do
 		table.insert(css, `{row.path} \{ order: {i}; \}`)
 	end
