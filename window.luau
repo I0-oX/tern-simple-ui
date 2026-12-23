@@ -221,12 +221,60 @@ local function resume_in_its_project(cx, chat)
 	end
 end
 
-local function pick(cx, placeholder: string, icon: string, items)
-	cx:pick({ placeholder = placeholder, icon = icon, action = t("projects.open_key"), items = items }):next(function(item, _err, cx)
+local function pick(cx, placeholder: string, icon: string, items, action: string?)
+	cx:pick({ placeholder = placeholder, icon = icon, action = action or t("projects.open_key"), items = items }):next(function(item, _err, cx)
 		if item and cx then
 			item.run(cx)
 		end
 	end)
+end
+
+type Amount = { find: string, bad: string, min: number, max: number, icon: string }
+
+local function ask_amount(cx, opts: Amount, done)
+	cx:prompt({ placeholder = opts.find, icon = opts.icon, action = t("closing.key") }):next(function(typed, _err, cx)
+		if not typed or not cx then
+			return
+		end
+		local amount = tonumber(string.match(typed, "^%s*(%d+)%s*$"))
+		if amount and amount >= opts.min and amount <= opts.max then
+			done(cx, amount)
+		else
+			cx:toast("error", opts.bad)
+		end
+	end)
+end
+
+-- Asks after how long something should happen on its own: never, one of some choices, or
+-- another amount. `set` gets nil for never.
+local function choose_after(cx, opts: {
+	find: string, now: number?, choices: { number }, label: (number) -> string, other: string, amount: Amount, set: (any, number?) -> (),
+})
+	local function choice(label: string, amount: number?)
+		return {
+			label = label,
+			current = opts.now == amount,
+			run = function(cx)
+				opts.set(cx, amount)
+			end,
+		}
+	end
+	local choices = table.clone(opts.choices)
+	if opts.now and not table.find(choices, opts.now) then
+		table.insert(choices, opts.now)
+		table.sort(choices)
+	end
+	local items = { choice(t("closing.never"), nil) }
+	for _, amount in choices do
+		table.insert(items, choice(opts.label(amount), amount))
+	end
+	table.insert(items, {
+		label = opts.other,
+		run = function(cx)
+			ask_amount(cx, opts.amount, opts.set)
+		end,
+	})
+	pick(cx, opts.find, opts.amount.icon, items, t("closing.key"))
 end
 
 -- `start` opens a chat that isn't open; `foldered` says which folder each one is from.
@@ -295,7 +343,8 @@ local function open_closed(cx, name: string, dirs: { string }, forgettable: bool
 	end)
 end
 
-local choose_closing, closing_now
+-- What Projects offers for chats left alone: when they sleep and close, and closing old ones now.
+local idle_items
 
 local function projects(cx)
 	local kept = remember(cx)
@@ -373,8 +422,9 @@ local function projects(cx)
 				add_closed(project.name)
 			end
 		end
-		table.insert(items, { label = t("closing.title"), detail = closing_now(), icon = "clock", run = choose_closing })
 		table.move(rows, 1, #rows, #items + 1, items)
+		local idle = idle_items()
+		table.move(idle, 1, #idle, #items + 1, items)
 		pick(cx, t("projects.open"), "folder", items)
 	end)
 end
@@ -422,13 +472,27 @@ tern.chrome.widget("carly", {
 
 -- Memory. Each open chat keeps a few hundred MB, so one left alone for a while sleeps:
 -- its program stops, what it says stays on screen, and typing in it wakes it.
-local IDLE_MINUTES = 60
+local SLEEP_MINUTES = 60
 -- "Free up memory" is asked for, so it waits less, but spares the chats just used.
 local FREE_MINUTES = 5
 local low = false
 
-local function sleeps(): boolean
-	return tern.kv.get("sleep_chats") ~= false
+-- How long a chat is left alone before it sleeps, or nil for never.
+local function sleep_minutes(): number?
+	local kept = tern.kv.get("sleep_chats")
+	if kept == false then
+		return nil
+	end
+	return if type(kept) == "number" then kept else SLEEP_MINUTES
+end
+
+local function duration(minutes: number): string
+	return if minutes % 60 == 0 then t("memory.hours", { count = minutes // 60 }) else t("memory.minutes", { count = minutes })
+end
+
+local function sleeping_now(): string
+	local minutes = sleep_minutes()
+	return if minutes then t("memory.after", { time = duration(minutes) }) else t("closing.never")
 end
 
 -- When each chat was last on screen. Tern counts a chat's quiet time from its last output,
@@ -710,8 +774,9 @@ local function tick(cx)
 	end
 	if not tern.kv.get("technical") then
 		check_memory(cx)
-		if ticks % 5 == 0 and sleeps() then
-			sleep_chats(cx, IDLE_MINUTES, function() end)
+		local minutes = sleep_minutes()
+		if ticks % 5 == 0 and minutes then
+			sleep_chats(cx, minutes, function() end)
 		end
 	end
 	ticks += 1
@@ -748,16 +813,29 @@ tern.command({
 	end,
 })
 
+local function choose_sleeping(cx)
+	choose_after(cx, {
+		find = t("memory.find"),
+		now = sleep_minutes(),
+		choices = { 15, 30, 60, 180 },
+		label = function(minutes)
+			return t("memory.after", { time = duration(minutes) })
+		end,
+		other = t("memory.other"),
+		amount = { find = t("memory.other_find"), bad = t("memory.bad"), min = 5, max = 1440, icon = "moon" },
+		set = function(cx, minutes)
+			tern.kv.set("sleep_chats", minutes or false)
+			cx:toast("info", if minutes then t("memory.auto_on", { time = duration(minutes) }) else t("memory.auto_off"))
+		end,
+	})
+end
+
 tern.command({
 	id = "sleep_chats",
 	title = t("memory.auto"),
-	description = t("memory.auto_hint", { minutes = IDLE_MINUTES }),
+	description = t("memory.auto_hint"),
 	icon = "moon",
-	run = function(cx)
-		local on = not sleeps()
-		tern.kv.set("sleep_chats", on)
-		cx:toast("info", t(if on then "memory.auto_on" else "memory.auto_off"))
-	end,
+	run = choose_sleeping,
 })
 
 tern.command({
@@ -1140,8 +1218,10 @@ end
 -- Closing. A chat nobody has written in for some days can close on its own; what was said is
 -- kept by omp, and Projects opens it again.
 local DAY = 86400
+-- A chat just read doesn't close on its own, however old its last message.
+local SEEN_MINUTES = 60
 
-function closing_now(): string
+local function closing_now(): string
 	local days = tern.kv.get("close_days")
 	return if days then t("closing.after", { days = days }) else t("closing.never")
 end
@@ -1197,24 +1277,34 @@ local function off_screen(cx): { [number]: { pid: number?, tab: number } }
 	return chats
 end
 
--- The days count from a chat's last message; one just read stays a while longer.
-local function close_idle(cx, done)
-	local days = tern.kv.get("close_days")
+-- The chats that can close, each with the time of its last message and all that closes with it.
+local function find_idle(cx, done)
 	local chats = {}
 	for pane, chat in off_screen(cx) do
-		if (seen[pane] or 0) <= tern.now() - IDLE_MINUTES * 60000 then
-			table.insert(chats, { pane = pane, pid = chat.pid })
-		end
+		table.insert(chats, { pane = pane, pid = chat.pid })
 	end
-	ask(cx, { op = "idle", chats = chats, before = os.time() - days * DAY }, function(answer, cx)
-		remember(cx)
+	ask(cx, { op = "idle", chats = chats }, function(answer, cx)
 		local still = off_screen(cx)
-		local closed = 0
-		for _, pane in answer.panes do
-			local groups, panes = file_groups(cx)
-			local closing = still[pane] and closable(cx, pane, still[pane].tab, groups, panes)
+		local groups, panes = file_groups(cx)
+		local found = {}
+		for _, chat in answer.chats do
+			local closing = still[chat.pane] and closable(cx, chat.pane, still[chat.pane].tab, groups, panes)
 			if closing then
-				for _, id in closing do
+				table.insert(found, { pane = chat.pane, at = chat.at, closing = closing })
+			end
+		end
+		done(found, cx)
+	end)
+end
+
+local function close_older(cx, days: number, spare_seen: boolean, done)
+	find_idle(cx, function(found, cx)
+		remember(cx)
+		local closed = 0
+		for _, chat in found do
+			local read = spare_seen and (seen[chat.pane] or 0) > tern.now() - SEEN_MINUTES * 60000
+			if chat.at <= os.time() - days * DAY and not read then
+				for _, id in chat.closing do
 					cx.layout:close(id)
 				end
 				closed += 1
@@ -1228,8 +1318,9 @@ local function close_idle(cx, done)
 end
 
 local function close_hourly(cx)
-	if tern.kv.get("close_days") then
-		close_idle(cx, function() end)
+	local days = tern.kv.get("close_days")
+	if days then
+		close_older(cx, days, true, function() end)
 	end
 	tern.timer(3600000, close_hourly)
 end
@@ -1242,60 +1333,82 @@ local function set_closing(cx, days: number?)
 		cx:toast("info", t("closing.off"))
 		return
 	end
-	close_idle(cx, function(closed, cx)
+	close_older(cx, days, true, function(closed, cx)
 		if closed == 0 then
 			cx:toast("info", t("closing.on", { days = days }))
 		end
 	end)
 end
 
-function choose_closing(cx)
-	local now = tern.kv.get("close_days")
-	local items = {
-		{
-			label = t("closing.never"),
-			current = not now,
-			run = function(cx)
-				set_closing(cx, nil)
-			end,
-		},
-	}
-	local choices = { 1, 3, 7, 30 }
-	if now and not table.find(choices, now) then
-		table.insert(choices, now)
-		table.sort(choices)
+local CLOSE_CHOICES = { 1, 3, 7, 30 }
+local DAYS: Amount = { find = t("closing.other_find"), bad = t("closing.bad"), min = 1, max = 365, icon = "clock" }
+
+local function choose_closing(cx)
+	choose_after(cx, {
+		find = t("closing.find"),
+		now = tern.kv.get("close_days"),
+		choices = CLOSE_CHOICES,
+		label = function(days)
+			return t("closing.after", { days = days })
+		end,
+		other = t("closing.other"),
+		amount = DAYS,
+		set = set_closing,
+	})
+end
+
+-- Closes old chats once, saying first how many each choice would close.
+local function choose_old(cx)
+	local function close(cx, days: number)
+		close_older(cx, days, false, function(closed, cx)
+			if closed == 0 then
+				cx:toast("info", t("closing.none"))
+			end
+		end)
 	end
-	for _, days in choices do
+	find_idle(cx, function(found, cx)
+		local items = {}
+		for _, days in CLOSE_CHOICES do
+			local count = 0
+			for _, chat in found do
+				if chat.at <= os.time() - days * DAY then
+					count += 1
+				end
+			end
+			table.insert(items, {
+				label = t("closing.older", { days = days }),
+				detail = t("closing.count", { count = count }),
+				run = function(cx)
+					close(cx, days)
+				end,
+			})
+		end
 		table.insert(items, {
-			label = t("closing.after", { days = days }),
-			current = now == days,
+			label = t("closing.other"),
 			run = function(cx)
-				set_closing(cx, days)
+				ask_amount(cx, DAYS, close)
 			end,
 		})
-	end
-	table.insert(items, {
-		label = t("closing.other"),
-		run = function(cx)
-			cx:prompt({ placeholder = t("closing.other_find"), icon = "clock", action = t("closing.key") }):next(function(typed, _err, cx)
-				if not typed or not cx then
-					return
-				end
-				local days = tonumber(string.match(typed, "^%s*(%d+)%s*$"))
-				if days and days >= 1 and days <= 365 then
-					set_closing(cx, days)
-				else
-					cx:toast("error", t("closing.bad"))
-				end
-			end)
-		end,
-	})
-	cx:pick({ placeholder = t("closing.find"), icon = "clock", action = t("closing.key"), items = items }):next(function(item, _err, cx)
-		if item and cx then
-			item.run(cx)
-		end
+		pick(cx, t("closing.now_find"), "x", items, t("closing.now_key"))
 	end)
 end
+
+function idle_items()
+	local group = t("closing.group")
+	return {
+		{ label = t("closing.now_title"), group = group, icon = "x", run = choose_old },
+		{ label = t("closing.title"), detail = closing_now(), group = group, icon = "clock", run = choose_closing },
+		{ label = t("memory.auto"), detail = sleeping_now(), group = group, icon = "moon", run = choose_sleeping },
+	}
+end
+
+tern.command({
+	id = "close_old",
+	title = t("closing.now_title"),
+	description = t("closing.now_description"),
+	icon = "x",
+	run = choose_old,
+})
 
 tern.command({
 	id = "close_idle",

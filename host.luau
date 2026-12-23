@@ -342,14 +342,14 @@ local LAST_MESSAGE = [[
 END { for (file in at) { print file; print at[file] } }
 ]]
 
--- Which of these chats had their last message before a time. One without any stays out.
+-- Which of these chats may close, and when each had its last message. One without any stays out.
 function ops.idle(data, ev)
 	if #data.chats == 0 then
-		return { panes = {} }
+		return { chats = {} }
 	end
 	at_rest(data.chats, ev, function(resting)
 		if #resting == 0 then
-			ev:reply({ panes = {} })
+			ev:reply({ chats = {} })
 			return
 		end
 		local paths, pane_of = {}, {}
@@ -369,14 +369,14 @@ function ops.idle(data, ev)
 				ev:reply({ error = tostring(err or result.stderr) })
 				return
 			end
-			local panes = {}
+			local chats = {}
 			for path, iso in string.gmatch(result.stdout, "([^\r\n]+)\r?\n([^\r\n]+)") do
 				local at = unix(iso)
-				if at and at <= data.before then
-					table.insert(panes, pane_of[path])
+				if at then
+					table.insert(chats, { pane = pane_of[path], at = at })
 				end
 			end
-			ev:reply({ panes = panes })
+			ev:reply({ chats = chats })
 		end)
 	end)
 	return nil

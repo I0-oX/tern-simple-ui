@@ -12,7 +12,7 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 - **A real file browser:** Files opens Tern's own, with icons, columns, previews and back and forward, beside the chat. Pressing it again closes it.
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file.
 - **No technical details:** the assistant's steps, tokens, git and the advanced pages of Settings are hidden.
-- **Less memory:** chats you haven't used or looked at for an hour go to sleep, and typing in one wakes it. When the computer runs low, a **Free up memory** button appears.
+- **Less memory:** chats you haven't used or looked at for an hour, or the time you choose, go to sleep, and typing in one wakes it. When the computer runs low, a **Free up memory** button appears.
 - **Claude's limits with your saved resets:** what you've used, when it renews in your own time zone, and a button to use a saved reset, which asks first.
 - **Themes:** Windows 11, Claude and dsh, each in dark and light.
 
@@ -53,8 +53,9 @@ Find them by name with `Ctrl+Shift+P`:
 | Use the simple view | Places the buttons and sets Tern up |
 | Show or hide technical options | Brings back what this view hides |
 | Fold or keep open the projects you don't use | On by default |
-| Put idle chats to sleep or not | On by default |
+| Put idle chats to sleep on their own… | After an hour by default; choose another time, or never |
 | Free up memory | Puts the chats you haven't used in the last 5 minutes to sleep now |
+| Close old chats now… | Closes, once, the chats without messages for longer than you choose, and says first how many there are |
 | Close idle chats on their own… | Closes the chats without messages for the days you choose, with the files open beside them. Off by default. A chat sharing its tab with a terminal or unsaved changes stays |
 
 ## Before you use it
