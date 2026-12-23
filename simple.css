@@ -251,3 +251,14 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 		opacity: 1;
 	}
 }
+
+/* The theme gallery is long, opens at its top and says nothing of what is below: the theme in
+   use comes first, then the ones that come with this plugin. */
+.tn-pg > .tn-pg-t {
+	&:is([aria-label^='Claude '], [aria-label^='Dsh '], [aria-label^='Windows 11 ']) {
+		order: -1;
+	}
+	&.on {
+		order: -2;
+	}
+}
