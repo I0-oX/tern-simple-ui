@@ -50,3 +50,20 @@ title = "Fold or keep open the projects you're not in"
 description = "Going to a project folds the others in the sidebar"
 on = "Projects you're not in fold on their own"
 off = "Projects no longer fold on their own"
+
+[files]
+close = "Close {name}"
+
+[memory]
+low = "Your computer is low on memory"
+low_hint = "Press “Free up memory” in the sidebar"
+free = "Free up memory"
+free_hint = "Puts the chats you're not using to sleep. Nothing is deleted"
+slept = "{count, plural, one {# chat asleep} other {# chats asleep}}"
+slept_hint = "Type in one to wake it"
+none = "No chats to put to sleep"
+none_hint = "Close chats or programs you're not using"
+auto = "Put idle chats to sleep or not"
+auto_hint = "Those unused for {minutes} minutes stop taking up memory"
+auto_on = "Idle chats will sleep on their own"
+auto_off = "Idle chats no longer sleep on their own"

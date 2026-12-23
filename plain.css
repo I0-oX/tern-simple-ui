@@ -81,7 +81,7 @@ html.lay-studio.tabs-v:has(#widgetbar .wg[data-widget='simple-ui/new-chat']) nav
 	display: none !important;
 }
 
-/* The pile of files under the one shown: closing that one brings them back anyway. */
+/* Parked files are the tabs' (window.luau), so Tern's own pile of them goes. */
 .pk-pile {
 	display: none !important;
 }

@@ -31,7 +31,7 @@ html.lay-studio.tabs-v {
 	}
 
 	/* New chat, Projects and Carly are the plugin's widgets, lifted out of the bar into the sidebar. */
-	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg:is([data-widget='simple-ui/new-chat'], [data-widget='simple-ui/projects'], [data-widget='simple-ui/carly']) {
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg:is([data-widget='simple-ui/new-chat'], [data-widget='simple-ui/projects'], [data-widget='simple-ui/carly'], [data-widget='simple-ui/memory']) {
 		position: fixed;
 		left: 10px;
 		top: 78px;
@@ -42,6 +42,10 @@ html.lay-studio.tabs-v {
 	}
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/carly'] { top: 150px; }
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/new-chat'] { top: 42px; }
+	/* Only while memory runs low: otherwise it is blank, which Tern shows as its name. The chats below make room for it. */
+	#widgetbar .wg[data-widget='simple-ui/memory'].blank { display: none !important; }
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/memory'] { top: 186px; }
+	body:has(#widgetbar .wg[data-widget='simple-ui/memory']:not(.blank)) aside#sidebar:has(> .tn-vt-find) > nav.tn-vt.turn { margin-top: 188px; }
 	body:has(#widgetbar .wg[data-widget='simple-ui/projects']) nav#tabbar > .tb-in:has(> .tb-files) #tn-session-tab {
 		display: none;
 	}
@@ -50,6 +54,7 @@ html.lay-studio.tabs-v {
 	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files,
 	#widgetbar .wg[data-widget='simple-ui/projects'],
 	#widgetbar .wg[data-widget='simple-ui/carly'],
+	#widgetbar .wg[data-widget='simple-ui/memory'],
 	#widgetbar .wg[data-widget='simple-ui/new-chat'],
 	aside#sidebar .tn-vt-find > .tn-vt-gear,
 	aside#sidebar > #tn-ib-badge-foot {
@@ -66,6 +71,9 @@ html.lay-studio.tabs-v {
 	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add {
 		background: var(--accent-tint);
 		color: var(--accent-ink);
+	}
+	#widgetbar .wg[data-widget='simple-ui/memory'] {
+		color: var(--warn, var(--t1));
 	}
 	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add::after { content: var(--simple-new_chat); }
 	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files::after { content: var(--simple-files); }
@@ -98,4 +106,41 @@ aside#sidebar .nav-row {
 }
 aside#sidebar .nav-row > .meta.keys {
 	display: none;
+}
+
+/* File tabs over Tern's viewer. Tern makes no pane this thin, so both are placed here. */
+.tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simple-ui.tabs']) > .tn-pane:not(.off, .tn-float) {
+	&:has([data-surface='plugin.simple-ui.tabs']) {
+		height: 38px !important;
+	}
+	&.edge-r:not(.edge-t, .edge-l) {
+		top: 38px !important;
+		height: calc(100% - 38px) !important;
+	}
+}
+.tn-pane:has([data-surface='plugin.simple-ui.tabs']) > .tn-grip {
+	display: none !important;
+}
+.tn-pane:has([data-surface='plugin.simple-ui.tabs']) .tv-cover {
+	inset: 0 !important;
+}
+.sf-main[data-surface='plugin.simple-ui.tabs'] {
+	height: 38px !important;
+	margin: 0 !important;
+	padding: 5px 8px !important;
+	overflow: hidden !important;
+
+	& .sf-tabs {
+		height: 28px;
+		padding: 0;
+		border: 0;
+		box-shadow: none;
+		overflow-x: auto;
+	}
+	& .kit-tab-item {
+		flex: none;
+	}
+	& .sf-tab {
+		max-width: 180px;
+	}
 }

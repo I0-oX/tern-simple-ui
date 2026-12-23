@@ -54,3 +54,20 @@ title = "Contraer o no los proyectos en los que no estás"
 description = "Al cambiar de proyecto, los demás se contraen solos en la barra lateral"
 on = "Los proyectos en los que no estás se contraen solos"
 off = "Los proyectos ya no se contraen solos"
+
+[files]
+close = "Cerrar {name}"
+
+[memory]
+low = "Tu ordenador va justo de memoria"
+low_hint = "Pulsa «Liberar memoria» en la barra lateral"
+free = "Liberar memoria"
+free_hint = "Duerme los chats que no estás usando. No se borra nada"
+slept = "{count, plural, one {# chat dormido} other {# chats dormidos}}"
+slept_hint = "Escribe en uno para despertarlo"
+none = "No hay chats que dormir"
+none_hint = "Cierra los chats o programas que no uses"
+auto = "Dormir o no los chats parados"
+auto_hint = "Los que llevan {minutes} minutos sin usarse dejan de gastar memoria"
+auto_on = "Los chats parados se dormirán solos"
+auto_off = "Los chats parados ya no se dormirán solos"

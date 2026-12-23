@@ -109,6 +109,140 @@ function ops.chats(data, ev)
 	return nil
 end
 
+-- The strip of file tabs over the viewer. The window half says which files there are
+-- (op "tabs"), sometimes before the block has started.
+local strips = {}
+local early = {}
+
+tern.block.define("tabs", {
+	font = "sans",
+	init = function(cx, _args, saved)
+		local state = early[cx.pane] or saved or { items = {} }
+		early[cx.pane] = nil
+		strips[cx.pane] = { state = state, cx = cx }
+		return state
+	end,
+	view = function(state)
+		local items = {}
+		for _, item in state.items do
+			local name = string.match(item.path, "([^/]+)/*$") or item.path
+			table.insert(items, { id = item.id, label = name, title = item.path, close = tern.i18n.t("files.close", { name = name }) })
+		end
+		return { main = tern.ui.node("col", {}, { tern.ui.node("tabs", { key = "files", items = items, active = state.active }) }) }
+	end,
+	title = function()
+		return tern.i18n.t("sidebar.files")
+	end,
+	event = function(_state, ev, cx)
+		if ev.ev == "select" then
+			cx:open(`simple-ui://show/{ev.item}`)
+		elseif ev.act == "close-tab" then
+			cx:open(`simple-ui://close/{ev.value}`)
+		end
+	end,
+	save = function(state)
+		return state
+	end,
+	unmount = function(_state, cx)
+		strips[cx.pane] = nil
+	end,
+})
+
+function ops.tabs(data)
+	local strip = strips[data.strip]
+	if strip then
+		strip.state.items, strip.state.active = data.items, data.active
+		strip.cx:render()
+	else
+		early[data.strip] = { items = data.items, active = data.active }
+	end
+	return {}
+end
+
+-- Low: little memory left, or some left but the swap that backs it is used up. Tight is
+-- where a warning already showing stays. Only Linux says so in a file; elsewhere never.
+function ops.memory()
+	if not fs.exists("/proc/meminfo") then
+		return { low = false, tight = false }
+	end
+	local kb = {}
+	for name, value in string.gmatch(fs.read("/proc/meminfo"), "(%w+):%s+(%d+)") do
+		kb[name] = tonumber(value)
+	end
+	local free = kb.MemAvailable / kb.MemTotal
+	local swap_full = kb.SwapTotal > 0 and kb.SwapFree / kb.SwapTotal < 0.1
+	return { low = free < 0.1 or (free < 0.2 and swap_full), tight = free < 0.2 }
+end
+
+-- Programs a chat started that still run (a server, a build) would die with it. The
+-- assistant's own helpers don't count.
+local function has_programs(pid: number, children): boolean
+	for _, child in children[pid] or {} do
+		local helper = string.find(child.args, "__omp_worker", 1, true) or string.find(child.args, "/omp-python-runner-", 1, true)
+		if not helper or has_programs(child.pid, children) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Tern puts any chat to sleep when told to, even one at work or with nothing saved to wake
+-- from, so what may sleep is decided here.
+function ops.sleep(data, ev)
+	if #data.chats == 0 then
+		return { slept = 0 }
+	end
+	local asked = {}
+	for _, chat in data.chats do
+		asked[chat.pane] = chat.pid
+	end
+	tern.process.run({ "ps", "-eo", "pid=,ppid=,args=" }, { timeout_ms = 10000 }):next(function(ps, ps_err)
+		tern.process.run({ "tern", "inspect", "--json" }, { timeout_ms = 10000 }):next(function(seen, seen_err)
+			local err = ps_err or seen_err
+			if err or ps.status ~= 0 or seen.status ~= 0 then
+				ev:reply({ error = tostring(err or seen.stderr) })
+				return
+			end
+			local children = {}
+			for pid, parent, args in string.gmatch(ps.stdout, "(%d+)%s+(%d+)%s+([^\n]+)") do
+				local at = tonumber(parent)
+				children[at] = children[at] or {}
+				table.insert(children[at], { pid = tonumber(pid), args = args })
+			end
+			-- Tern still refuses some, such as a chat whose folder is gone, so only its yes counts.
+			local slept, waiting = 0, 1
+			local function finish()
+				waiting -= 1
+				if waiting == 0 then
+					ev:reply({ slept = slept })
+				end
+			end
+			for _, pane in tern.json.decode(seen.stdout).panes do
+				local pid = asked[pane.pane]
+				if
+					pid
+					and pane.can_sleep
+					and not pane.working
+					and not pane.keep_awake
+					and pane.quiet_ms >= data.quiet_ms
+					and fs.exists(pane.omp_session_file or "")
+					and not has_programs(pid, children)
+				then
+					waiting += 1
+					tern.process.run({ "tern", "hibernate", tostring(pane.pane) }, { timeout_ms = 30000 }):next(function(result)
+						if result and result.status == 0 then
+							slept += 1
+						end
+						finish()
+					end)
+				end
+			end
+			finish()
+		end)
+	end)
+	return nil
+end
+
 tern.on("message", function(ev, _cx)
 	return ops[ev.data.op](ev.data, ev)
 end)

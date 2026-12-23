@@ -254,6 +254,95 @@ tern.chrome.widget("carly", {
 	end,
 })
 
+-- Memory. Each open chat keeps a few hundred MB, so one left alone for a while sleeps:
+-- its program stops, what it says stays on screen, and typing in it wakes it.
+local IDLE_MINUTES = 30
+local low = false
+
+local function sleeps(): boolean
+	return tern.kv.get("sleep_chats") ~= false
+end
+
+-- Offers the host half every idle chat that isn't on screen; it checks the rest.
+local function sleep_chats(cx, minutes: number, done)
+	local focused = cx.session:focused()
+	local here = focused and cx.session:tab_of(focused)
+	local idle = {}
+	for _, agent in cx.agents:list() do
+		if agent.state == "idle" and not agent.focused and agent.tab ~= here and agent.pid then
+			table.insert(idle, { pane = agent.pane, pid = agent.pid })
+		end
+	end
+	ask(cx, { op = "sleep", chats = idle, quiet_ms = minutes * 60000 }, done)
+end
+
+local function check_memory(cx)
+	ask(cx, { op = "memory" }, function(memory, cx)
+		local was = low
+		low = memory.low or (low and memory.tight) or false
+		if low ~= was then
+			tern.chrome.refresh()
+			if low then
+				cx:toast("warn", t("memory.low"), t("memory.low_hint"))
+			end
+		end
+	end)
+end
+
+local ticks = 0
+local function tick(cx)
+	if not tern.kv.get("technical") then
+		check_memory(cx)
+		if ticks % 5 == 0 and sleeps() then
+			sleep_chats(cx, IDLE_MINUTES, function() end)
+		end
+	end
+	ticks += 1
+	tern.timer(60000, tick)
+end
+tern.timer(5000, tick)
+
+tern.chrome.widget("memory", {
+	name = t("memory.free"),
+	description = t("memory.low"),
+	icon = "memory",
+	render = function(_pane)
+		if not low then
+			return nil
+		end
+		return { text = t("memory.free"), title = t("memory.low"), tone = "warn", command = "plugin.simple-ui.free_memory" }
+	end,
+})
+
+tern.command({
+	id = "free_memory",
+	title = t("memory.free"),
+	description = t("memory.free_hint"),
+	icon = "moon",
+	run = function(cx)
+		sleep_chats(cx, 1, function(answer, cx)
+			if answer.slept == 0 then
+				cx:toast("info", t("memory.none"), t("memory.none_hint"))
+			else
+				cx:toast("success", t("memory.slept", { count = answer.slept }), t("memory.slept_hint"))
+			end
+			tern.timer(5000, check_memory)
+		end)
+	end,
+})
+
+tern.command({
+	id = "sleep_chats",
+	title = t("memory.auto"),
+	description = t("memory.auto_hint", { minutes = IDLE_MINUTES }),
+	icon = "moon",
+	run = function(cx)
+		local on = not sleeps()
+		tern.kv.set("sleep_chats", on)
+		cx:toast("info", t(if on then "memory.auto_on" else "memory.auto_off"))
+	end,
+})
+
 tern.command({
 	id = "simple_view",
 	title = t("view.title"),
@@ -265,7 +354,7 @@ tern.command({
 		for _, widget in widgets do
 			placed[widget.id] = true
 		end
-		for _, id in { "simple-ui/carly", "simple-ui/projects", "simple-ui/new-chat" } do
+		for _, id in { "simple-ui/memory", "simple-ui/carly", "simple-ui/projects", "simple-ui/new-chat" } do
 			if not placed[id] then
 				table.insert(widgets, 1, { id = id })
 			end
@@ -283,6 +372,9 @@ tern.command({
 			surface_fold_finished = true,
 			-- Thoughts are already behind "Worked for…"; folding them again would nest.
 			surface_fold_thinking = false,
+			-- Lets chats sleep, but not by Tern's own clock: it also puts a chat nobody has
+			-- written in to sleep, and with nothing saved that one can't wake.
+			hibernate = { enabled = true, idle_minutes = 0, visible_idle_minutes = 0 },
 		})
 	end,
 })
@@ -298,33 +390,299 @@ for _, split in { "split_right", "split_down" } do
 	end)
 end
 
--- Files show in Tern's own viewer, in one place beside the chat: each goes over the last,
--- and closing it brings that one back. (Tern's preview block would split again for tables.)
+-- Files show in Tern's own viewers, in one place beside the chat, under a strip of tabs
+-- (the "tabs" block in host.luau). One viewer shows; the others are parked. A strip's
+-- files are kept by its pane id, so a reload finds them again.
 local scattered = { default = true, beside = true, below = true, split = true, preview = true, glimpse = true }
 
-local function shows_file(pane): boolean
-	return not pane.floating and (pane.path ~= nil or (pane.url ~= nil and string.sub(pane.url, 1, 7) == "file://"))
+local function decode(url: string): string
+	return (string.gsub(string.sub(url, 8), "%%(%x%x)", function(hex)
+		return string.char(tonumber(hex, 16))
+	end))
 end
+
+-- The file a pane shows, if any. Web pages on disk open in the browser.
+local function file_of(pane): string?
+	if pane.floating then
+		return nil
+	end
+	return pane.path or (if pane.url and string.sub(pane.url, 1, 7) == "file://" then decode(pane.url) else nil)
+end
+
+type Group = { strip: number, tab: number, files: { any }, shown: any }
+
+-- Every strip with its files in order, and the panes they were read from.
+local function file_groups(cx): ({ Group }, { any })
+	local panes = cx.session:panes()
+	local by_id = {}
+	for _, pane in panes do
+		by_id[pane.pane] = pane
+	end
+	local groups = {}
+	for key, ids in tern.kv.get("file_tabs") or {} do
+		local strip = by_id[tonumber(key)]
+		if strip and strip.tab then
+			local group = { strip = strip.pane, tab = strip.tab, files = {}, shown = nil }
+			local known = {}
+			for _, id in ids do
+				local pane = by_id[id]
+				if pane and (pane.parked or pane.tab == strip.tab) then
+					known[id] = true
+					table.insert(group.files, pane)
+				end
+			end
+			for _, pane in panes do
+				if pane.tab == strip.tab and not pane.parked and file_of(pane) then
+					-- One opened beside the chat rather than over the others takes their place.
+					local before = group.shown
+					if before then
+						local new, old = pane, before
+						if not known[before.pane] then
+							new, old = before, pane
+						end
+						cx.layout:move(new.pane, old.pane, "swap", { focus = false })
+						cx.layout:park(old.pane)
+						group.shown = new
+					else
+						group.shown = pane
+					end
+					if not known[pane.pane] then
+						table.insert(group.files, pane)
+					end
+				end
+			end
+			table.insert(groups, group)
+		end
+	end
+	return groups, panes
+end
+
+-- Keeps the strip as thin as Tern lets a pane be; simple.css takes it down to a row.
+local function thin(cx, group)
+	local function walk(node)
+		if node.split then
+			if node.split == "down" and node[1].pane == group.strip then
+				cx.layout:set_ratio(group.tab, node.id, 0.01)
+			end
+			walk(node[1])
+			walk(node[2])
+		end
+	end
+	local layout = cx.session:layout(group.tab)
+	if layout then
+		walk(layout.root)
+	end
+end
+
+local function show_file(cx, group, id: number)
+	if group.shown and group.shown.pane ~= id then
+		cx.layout:move(id, group.shown.pane, "swap")
+	elseif not group.shown then
+		cx.layout:move(id, group.strip, "down")
+		thin(cx, group)
+	end
+	cx.layout:focus(id)
+end
+
+local refresh_tabs
+-- What each strip was last told, so it only draws again for a change.
+local said = {}
+
+-- A pane closed from outside this window (the command line, another window) has no event,
+-- which would leave its tab behind. While files are open, the panes are looked at twice a second.
+local watching = false
+local seen = ""
+
+local function watch_files(cx)
+	watching = next(tern.kv.get("file_tabs") or {}) ~= nil and not tern.kv.get("technical")
+	if not watching then
+		return
+	end
+	local now = {}
+	for _, pane in cx.session:panes() do
+		table.insert(now, `{pane.pane}{if pane.parked then "p" else ""}`)
+	end
+	local panes = table.concat(now, " ")
+	if panes ~= seen then
+		seen = panes
+		refresh_tabs(cx)
+	end
+	tern.timer(500, watch_files)
+end
+
+-- A viewer alone beside a chat gets a strip. One whose strip was closed gets its files back.
+local function add_strip(cx, panes, old)
+	for _, pane in panes do
+		if file_of(pane) and pane.tab and not pane.parked then
+			local beside = 0
+			for _, other in panes do
+				if other.tab == pane.tab and not other.floating then
+					beside += 1
+				end
+			end
+			if beside == 2 then
+				local strip = cx.layout:split(pane.pane, "up", { block = "simple-ui.tabs" }, { focus = false })
+				if not strip then
+					return nil
+				end
+				local files = { pane }
+				for _, ids in old do
+					if table.find(ids, pane.pane) then
+						files = {}
+						for _, id in ids do
+							for _, other in panes do
+								if other.pane == id and (other.parked or id == pane.pane) then
+									table.insert(files, other)
+								end
+							end
+						end
+					end
+				end
+				return { strip = strip, tab = pane.tab, files = files, shown = pane }
+			end
+		end
+	end
+	return nil
+end
+
+function refresh_tabs(cx)
+	if tern.kv.get("technical") then
+		return
+	end
+	local old = tern.kv.get("file_tabs") or {}
+	local groups, panes = file_groups(cx)
+	local striped, kept = {}, {}
+	for _, group in groups do
+		striped[group.tab] = true
+	end
+	local bare = {}
+	for _, pane in panes do
+		if not (pane.tab and striped[pane.tab]) then
+			table.insert(bare, pane)
+		end
+	end
+	local added = add_strip(cx, bare, old)
+	if added then
+		thin(cx, added)
+		table.insert(groups, added)
+	end
+	for _, group in groups do
+		if #group.files == 0 then
+			cx.layout:close(group.strip)
+			continue
+		end
+		if not group.shown then
+			local last = group.files[#group.files]
+			show_file(cx, group, last.pane)
+			group.shown = last
+		end
+		local ids, items = {}, {}
+		for _, pane in group.files do
+			table.insert(ids, pane.pane)
+			table.insert(items, { id = tostring(pane.pane), path = file_of(pane) or pane.title })
+		end
+		kept[tostring(group.strip)] = ids
+		local says = { op = "tabs", strip = group.strip, items = items, active = tostring(group.shown.pane) }
+		local text = tern.json.encode(says)
+		if said[group.strip] ~= text then
+			said[group.strip] = text
+			cx.hosts:send("local", says)
+		end
+	end
+	tern.kv.set("file_tabs", kept)
+	if next(kept) and not watching then
+		watching = true
+		tern.timer(500, watch_files)
+	end
+
+	-- A chat closed with its strip leaves its other files parked where nothing shows them.
+	local by_id = {}
+	for _, pane in panes do
+		by_id[pane.pane] = pane
+	end
+	local tabbed = {}
+	for _, ids in kept do
+		for _, id in ids do
+			tabbed[id] = true
+		end
+	end
+	for key, ids in old do
+		if not kept[key] and not by_id[tonumber(key)] then
+			for _, id in ids do
+				if by_id[id] and by_id[id].parked and not tabbed[id] then
+					if cx.session:read(id).dirty then
+						cx.layout:move_to_new_tab(id)
+					else
+						cx.layout:close(id)
+					end
+				end
+			end
+		end
+	end
+end
+
+-- The strip's clicks arrive as links: a block has no other way to reach its window.
+tern.route.link(function(link, cx)
+	local act, id = string.match(link.url, "^simple%-ui://(%a+)/(%d+)$")
+	if not act then
+		return nil
+	end
+	local pane = tonumber(id)
+	for _, group in file_groups(cx) do
+		for _, file in group.files do
+			if file.pane == pane then
+				if act == "show" then
+					show_file(cx, group, pane)
+				elseif cx.session:read(pane).dirty then
+					-- Tern asks about unsaved changes only when the user closes the pane shown.
+					show_file(cx, group, pane)
+					cx:command("close_pane")
+				else
+					cx.layout:close(pane)
+					if group.shown and group.shown.pane ~= pane then
+						cx.layout:focus(group.shown.pane)
+					end
+				end
+				refresh_tabs(cx)
+				return { handled = true }
+			end
+		end
+	end
+	return { handled = true }
+end)
 
 tern.route.open(function(req, cx)
 	if tern.kv.get("technical") or not scattered[req.how] then
 		return nil
 	end
+	-- An assistant opens files from its own chat, which may not be the one on screen. Tern
+	-- knows which it was, so it places a new file, and the strip there takes it in.
+	local anywhere = req.origin == "cli"
 	local focused = cx.session:focused()
-	local here
-	for _, pane in cx.session:panes() do
-		if pane.pane == focused then
-			here = pane.tab
-		end
-	end
-	for _, pane in cx.session:panes() do
-		if here and pane.tab == here and shows_file(pane) then
-			cx.layout:focus(pane.pane)
-			return if pane.path == req.path then { handled = true } else { path = req.path, how = "over" }
+	local here = focused and cx.session:tab_of(focused)
+	for _, group in file_groups(cx) do
+		if anywhere or group.tab == here then
+			for _, file in group.files do
+				if file_of(file) == req.path then
+					show_file(cx, group, file.pane)
+					refresh_tabs(cx)
+					return { handled = true }
+				end
+			end
+			if group.shown and not anywhere then
+				cx.layout:focus(group.shown.pane)
+				return { path = req.path, how = "over" }
+			end
 		end
 	end
 	return { path = req.path, how = "beside" }
 end)
+
+for _, event in { "pane_created", "pane_closed", "focus" } do
+	tern.on(event, function(_ev, cx)
+		refresh_tabs(cx)
+	end)
+end
 
 tern.command({
 	id = "technical",
@@ -391,6 +749,7 @@ tern.command({
 local function localize()
 	name_buttons()
 	hide_technical()
+	tern.chrome.refresh()
 end
 localize()
 tern.on("locale", localize)

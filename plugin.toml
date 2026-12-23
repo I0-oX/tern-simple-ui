@@ -7,3 +7,9 @@ icon = "sidebar"
 host = "host.luau"
 window = "window.luau"
 styles = ["simple.css"]
+
+[[blocks]]
+id = "tabs"
+title = "Files"
+icon = "files"
+palette = false
