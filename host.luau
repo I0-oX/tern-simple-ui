@@ -114,6 +114,13 @@ end
 local strips = {}
 local early = {}
 
+-- Tern's icons for the kinds of file it has its own viewer for.
+local icons = {
+	csv = "database", tsv = "database", xlsx = "database", xls = "database", ods = "database", db = "database", sqlite = "database",
+	md = "markdown", pdf = "file-pdf", html = "globe", htm = "globe", zip = "package", json = "braces",
+	png = "file-image", jpg = "file-image", jpeg = "file-image", gif = "file-image", webp = "file-image", svg = "file-image",
+}
+
 tern.block.define("tabs", {
 	font = "sans",
 	init = function(cx, _args, saved)
@@ -126,7 +133,8 @@ tern.block.define("tabs", {
 		local items = {}
 		for _, item in state.items do
 			local name = string.match(item.path, "([^/]+)/*$") or item.path
-			table.insert(items, { id = item.id, label = name, title = item.path, close = tern.i18n.t("files.close", { name = name }) })
+			local kind = string.lower(string.match(name, "%.(%w+)$") or "")
+			table.insert(items, { id = item.id, label = name, icon = icons[kind] or "file", title = item.path, close = tern.i18n.t("files.close", { name = name }) })
 		end
 		return { main = tern.ui.node("col", {}, { tern.ui.node("tabs", { key = "files", items = items, active = state.active }) }) }
 	end,

@@ -108,7 +108,8 @@ aside#sidebar .nav-row > .meta.keys {
 	display: none;
 }
 
-/* File tabs over Tern's viewer. Tern makes no pane this thin, so both are placed here. */
+/* File tabs over Tern's viewer, drawn as Tern's own tabs. Tern makes no pane this thin, so
+   both are placed here. */
 .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simple-ui.tabs']) > .tn-pane:not(.off, .tn-float) {
 	&:has([data-surface='plugin.simple-ui.tabs']) {
 		height: 38px !important;
@@ -116,31 +117,104 @@ aside#sidebar .nav-row > .meta.keys {
 	&.edge-r:not(.edge-t, .edge-l) {
 		top: 38px !important;
 		height: calc(100% - 38px) !important;
+
+		/* The tab says the name and has the ×; the line of the pane in use would cut the two apart. */
+		& .tn-focus,
+		& .kit-toolbar-lead,
+		& .ed-loc,
+		& .ed-facts,
+		& .tn-bar-x {
+			display: none !important;
+		}
 	}
 }
-.tn-pane:has([data-surface='plugin.simple-ui.tabs']) > .tn-grip {
+/* The divider between the two stays where Tern put it, across the viewer. */
+.tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simple-ui.tabs']) > .tn-div.col {
 	display: none !important;
 }
-.tn-pane:has([data-surface='plugin.simple-ui.tabs']) .tv-cover {
-	inset: 0 !important;
+.tn-pane:has([data-surface='plugin.simple-ui.tabs']) {
+	& > .tn-grip,
+	& .tn-veil,
+	& .tn-focus {
+		display: none !important;
+	}
+	& .tv-cover {
+		inset: 0 !important;
+	}
 }
 .sf-main[data-surface='plugin.simple-ui.tabs'] {
 	height: 38px !important;
 	margin: 0 !important;
-	padding: 5px 8px !important;
+	padding: 6px 8px !important;
 	overflow: hidden !important;
 
 	& .sf-tabs {
-		height: 28px;
+		align-items: center;
+		gap: 2px;
+		height: 26px;
 		padding: 0;
 		border: 0;
 		box-shadow: none;
 		overflow-x: auto;
 	}
 	& .kit-tab-item {
+		display: flex;
 		flex: none;
+		align-items: center;
+		height: 26px;
+		margin: 0;
+		padding: 0 6px 0 0;
+		border-radius: var(--r-ctl);
+		color: var(--t3);
+
+		&:hover {
+			background: var(--l1);
+		}
+		&:has(> .on) {
+			background: color-mix(in srgb, var(--t1) 10%, transparent);
+			color: var(--t1);
+		}
 	}
 	& .sf-tab {
-		max-width: 180px;
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		max-width: 200px;
+		height: 26px;
+		margin: 0;
+		padding: 0 4px 0 11px;
+		border: 0;
+		background: none;
+		box-shadow: none;
+		color: inherit;
+		font: 400 13px/26px var(--sans);
+
+		&::before,
+		&::after {
+			display: none;
+		}
+		& svg {
+			width: 12px;
+			height: 12px;
+		}
+	}
+	& .kit-tab-close {
+		display: grid;
+		place-items: center;
+		width: 16px;
+		height: 16px;
+		margin: 0;
+		padding: 0;
+		border-radius: var(--r-chip);
+		color: var(--t3);
+		opacity: 0;
+
+		&:hover {
+			background: var(--l2);
+			color: var(--t1);
+		}
+	}
+	& .kit-tab-item:is(:hover, :has(> .on)) .kit-tab-close {
+		opacity: 1;
 	}
 }

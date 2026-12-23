@@ -85,3 +85,9 @@ html.lay-studio.tabs-v:has(#widgetbar .wg[data-widget='simple-ui/new-chat']) nav
 .pk-pile {
 	display: none !important;
 }
+
+/* This computer's row, the first, opens the same menu as the picture at the top. Other
+   computers keep theirs: it says which projects are on them. */
+nav.tn-vt > .tn-vt-host:first-child {
+	display: none !important;
+}
