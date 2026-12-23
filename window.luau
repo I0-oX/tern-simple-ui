@@ -94,64 +94,216 @@ local function open_instructions(cx, name)
 	end)
 end
 
--- The folders the current project's chats run in.
-local function project_dirs(cx, session, own: string?): { string }
-	local dirs, seen = {}, {}
-	local function add(dir)
-		if dir and dir ~= "" and not seen[dir] then
-			seen[dir] = true
-			table.insert(dirs, dir)
+type Project = { id: number, name: string, dirs: { string } }
+
+-- Tern forgets a project once its last chat closes. The ones seen open are kept, with the
+-- folders their chats run in, so that they can be opened again.
+local function remember(cx): { Project }
+	local kept: { Project } = tern.kv.get("opened") or {}
+	local open, changed = {}, false
+	local sessions = cx.sessions:list()
+	for _, session in sessions do
+		open[session.id] = true
+	end
+	local by_id = {}
+	for _, project in kept do
+		by_id[project.id] = project
+	end
+	for _, session in sessions do
+		local project = by_id[session.id]
+		if not project then
+			for _, other in kept do
+				if other.name == session.name and not open[other.id] then
+					project = other
+				end
+			end
+			if not project then
+				project = { id = session.id, name = session.name, dirs = {} }
+				table.insert(kept, project)
+			end
+			project.id, by_id[session.id], changed = session.id, project, true
+		end
+		if project.name ~= session.name then
+			project.name, changed = session.name, true
 		end
 	end
-	add(own)
+	local session_of = {}
 	for _, tab in cx.session:tabs() do
-		if tab.session == session.id then
-			add(tab.cwd)
+		session_of[tab.id] = tab.session
+	end
+	for _, agent in cx.agents:list() do
+		local tab = cx.session:tab_of(agent.pane)
+		local project = tab and by_id[session_of[tab]]
+		if project and agent.cwd and agent.cwd ~= "" and not table.find(project.dirs, agent.cwd) then
+			table.insert(project.dirs, agent.cwd)
+			changed = true
+		end
+	end
+	if changed then
+		tern.kv.set("opened", kept)
+	end
+	return kept
+end
+tern.on("focus", function(_ev, cx)
+	remember(cx)
+end)
+
+local function forget(name: string)
+	local kept = {}
+	for _, project in tern.kv.get("opened") or {} do
+		if project.name ~= name then
+			table.insert(kept, project)
+		end
+	end
+	tern.kv.set("opened", kept)
+end
+
+-- A project's folders: its own in Documents/Projects, if it has one, and those of its chats.
+local function project_dirs(kept: { Project }, name: string, own: string?): { string }
+	local dirs = { own }
+	for _, project in kept do
+		if project.name == name then
+			for _, dir in project.dirs do
+				if dir ~= own then
+					table.insert(dirs, dir)
+				end
+			end
 		end
 	end
 	return dirs
 end
 
-local function past_chats(cx, dirs)
+local function resume(cx, chat): number?
+	-- PowerShell and cmd both take double quotes, which no Windows path can hold.
+	local file = if windows then `"{chat.path}"` else `'{string.gsub(chat.path, "'", "'\\''")}'`
+	return cx.layout:new_tab({ cwd = chat.cwd, command = `omp --resume {file}` })
+end
+
+-- A new project starts with an empty chat, whose place this one takes.
+local function resume_in_new(cx, name: string, chat)
+	local session = cx.sessions:create({ name = name, cwd = chat.cwd })
+	local pane = resume(cx, chat)
+	for _, tab in cx.session:tabs() do
+		if pane and tab.session == session.id and tab.pane ~= pane then
+			cx.layout:close(tab.pane)
+		end
+	end
+end
+
+local home = tern.getenv(if windows then "USERPROFILE" else "HOME")
+
+-- Opens a chat in the project whose folder it ran in or, failing that, the nearest folder
+-- above; the current project goes first, then the open ones.
+local function resume_in_its_project(cx, chat)
+	local kept = remember(cx)
+	local sessions = {}
+	for _, session in cx.sessions:list() do
+		sessions[session.id] = session
+	end
+	local best, best_score = nil, 0
+	for _, project in kept do
+		local session = sessions[project.id]
+		for _, dir in project.dirs do
+			local above = `{dir}{if windows then "\\" else "/"}`
+			if chat.cwd == dir or (dir ~= home and string.sub(chat.cwd, 1, #above) == above) then
+				local score = #dir * 3 + (if not session then 0 elseif session.current then 2 else 1)
+				if score > best_score then
+					best, best_score = project, score
+				end
+			end
+		end
+	end
+	if best and sessions[best.id] then
+		cx.sessions:switch(best.id)
+		resume(cx, chat)
+	else
+		resume_in_new(cx, if best then best.name else string.match(chat.cwd, "([^/\\]+)[/\\]*$") or chat.cwd, chat)
+	end
+end
+
+local function pick(cx, placeholder: string, icon: string, items)
+	cx:pick({ placeholder = placeholder, icon = icon, action = t("projects.open_key"), items = items }):next(function(item, _err, cx)
+		if item and cx then
+			item.run(cx)
+		end
+	end)
+end
+
+-- `start` opens a chat that isn't open; `foldered` says which folder each one is from.
+local function chat_items(cx, found, start, foldered: boolean?)
+	local open = {}
+	for _, agent in cx.agents:list() do
+		if agent.omp_session_file then
+			open[agent.omp_session_file] = agent.pane
+		end
+	end
+	local items = {}
+	for _, chat in found.chats do
+		local pane = open[chat.path]
+		local detail = if pane then t("chats.open") else tern.i18n.ago(chat.at, { form = "prose", now = found.now })
+		table.insert(items, {
+			label = chat.title,
+			detail = if foldered then `{string.match(chat.cwd, "([^/\\]+)[/\\]*$") or chat.cwd} · {detail}` else detail,
+			icon = "message",
+			run = function(cx)
+				if pane then
+					cx.layout:focus(pane)
+				else
+					start(cx, chat)
+				end
+			end,
+		})
+	end
+	return items
+end
+
+-- The earlier chats of some folders or, without any given, of all.
+local function past_chats(cx, dirs: { string }?)
 	ask(cx, { op = "chats", dirs = dirs }, function(found, cx)
 		if #found.chats == 0 then
 			cx:toast("info", t("chats.none"))
 			return
 		end
-		local open = {}
-		for _, agent in cx.agents:list() do
-			if agent.omp_session_file then
-				open[agent.omp_session_file] = agent.pane
-			end
-		end
-		local items = {}
-		for _, chat in found.chats do
-			table.insert(items, {
-				label = chat.title,
-				detail = if open[chat.path] then t("chats.open") else tern.i18n.ago(chat.at, { form = "prose", now = found.now }),
-				icon = "message",
-				chat = chat,
-			})
-		end
-		cx:pick({ placeholder = t("chats.find"), icon = "message", action = t("projects.open_key"), items = items })
-			:next(function(item, _err, cx)
-				if not item or not cx then
-					return
-				end
-				local pane = open[item.chat.path]
-				if pane then
-					cx.layout:focus(pane)
-				else
-					-- PowerShell and cmd both take double quotes, which no Windows path can hold.
-					local file = if windows then `"{item.chat.path}"` else `'{string.gsub(item.chat.path, "'", "'\\''")}'`
-					cx.layout:new_tab({ cwd = item.chat.cwd, command = `omp --resume {file}` })
-				end
-			end)
+		pick(cx, t("chats.find"), "message", chat_items(cx, found, if dirs then resume else resume_in_its_project, not dirs))
 	end)
 end
 
+local function open_closed(cx, name: string, dirs: { string }, forgettable: boolean)
+	ask(cx, { op = "chats", dirs = dirs }, function(found, cx)
+		local function start_new(cx)
+			cx.sessions:create({ name = name, cwd = dirs[1] })
+		end
+		if #found.chats == 0 then
+			start_new(cx)
+			return
+		end
+		local items = chat_items(cx, found, function(cx, chat)
+			resume_in_new(cx, name, chat)
+		end)
+		table.insert(items, 1, { label = t("sidebar.new_chat"), icon = "plus", run = start_new })
+		if forgettable then
+			table.insert(items, {
+				label = t("projects.forget"),
+				detail = t("projects.forget_hint"),
+				icon = "x",
+				run = function()
+					forget(name)
+				end,
+			})
+		end
+		pick(cx, t("projects.closed_find", { name = name }), "folder", items)
+	end)
+end
+
+local choose_closing, closing_now
+
 local function projects(cx)
-	ask(cx, { op = "list" }, function(found, cx)
+	local kept = remember(cx)
+	local first_dirs = {}
+	for _, project in kept do
+		table.insert(first_dirs, project.dirs[1])
+	end
+	ask(cx, { op = "list", dirs = first_dirs }, function(found, cx)
 		local folders = {}
 		for _, name in found.names do
 			folders[name] = true
@@ -162,14 +314,20 @@ local function projects(cx)
 		local rows = {}
 		for _, session in cx.sessions:list() do
 			if session.current then
-				local own = found.dirs[session.name]
+				local dirs = project_dirs(kept, session.name, found.dirs[session.name])
 				table.insert(items, {
 					label = t("chats.title"),
 					detail = t("chats.hint", { name = session.name }),
 					icon = "message",
 					run = function(cx)
-						past_chats(cx, project_dirs(cx, session, own))
+						past_chats(cx, dirs)
 					end,
+				})
+				table.insert(items, {
+					label = t("chats.all"),
+					detail = t("chats.all_hint"),
+					icon = "message",
+					run = past_chats,
 				})
 			end
 			if session.current and folders[session.name] then
@@ -194,26 +352,30 @@ local function projects(cx)
 				end,
 			})
 		end
+		local function add_closed(name: string, own: string?)
+			table.insert(rows, {
+				label = name,
+				detail = t("projects.closed"),
+				group = t("projects.yours"),
+				icon = "folder",
+				run = function(cx)
+					open_closed(cx, name, project_dirs(kept, name, own), not own)
+				end,
+			})
+		end
 		for _, name in found.names do
 			if not open[name] and string.sub(name, 1, 1) ~= "." then
-				table.insert(rows, {
-					label = name,
-					group = t("projects.yours"),
-					icon = "folder",
-					run = function(cx)
-						cx.sessions:create({ name = name, cwd = found.dirs[name] })
-					end,
-				})
+				add_closed(name, found.dirs[name])
 			end
 		end
+		for _, project in kept do
+			if not open[project.name] and not folders[project.name] and found.there[project.dirs[1] or ""] then
+				add_closed(project.name)
+			end
+		end
+		table.insert(items, { label = t("closing.title"), detail = closing_now(), icon = "clock", run = choose_closing })
 		table.move(rows, 1, #rows, #items + 1, items)
-
-		cx:pick({ placeholder = t("projects.open"), icon = "folder", action = t("projects.open_key"), items = items })
-			:next(function(item, _err, cx)
-				if item and cx then
-					item.run(cx)
-				end
-			end)
+		pick(cx, t("projects.open"), "folder", items)
 	end)
 end
 
@@ -538,6 +700,7 @@ end)
 local ticks = 0
 local function tick(cx)
 	mark_seen(cx)
+	remember(cx)
 	if claude_placed(cx) then
 		if not claude.read or tern.now() - claude.read >= 5 * 60000 then
 			read_claude(cx)
@@ -754,7 +917,7 @@ local said = {}
 -- A pane closed from outside this window (the command line, another window) has no event,
 -- which would leave its tab behind. While files are open, the panes are looked at twice a second.
 local watching = false
-local seen = ""
+local watched = ""
 
 local function watch_files(cx)
 	watching = next(tern.kv.get("file_tabs") or {}) ~= nil and not tern.kv.get("technical")
@@ -766,8 +929,8 @@ local function watch_files(cx)
 		table.insert(now, `{pane.pane}{if pane.parked then "p" else ""}`)
 	end
 	local panes = table.concat(now, " ")
-	if panes ~= seen then
-		seen = panes
+	if panes ~= watched then
+		watched = panes
 		refresh_tabs(cx)
 	end
 	tern.timer(500, watch_files)
@@ -974,6 +1137,174 @@ for _, event in { "pane_created", "pane_closed", "focus" } do
 	end)
 end
 
+-- Closing. A chat nobody has written in for some days can close on its own; what was said is
+-- kept by omp, and Projects opens it again.
+local DAY = 86400
+
+function closing_now(): string
+	local days = tern.kv.get("close_days")
+	return if days then t("closing.after", { days = days }) else t("closing.never")
+end
+
+-- What a chat's tab holds, to close it whole: the chat and the files beside it. Nothing when
+-- it holds anything else, such as a terminal, or a file with changes yet to be saved.
+local function closable(cx, chat: number, tab: number, groups, panes): { number }?
+	local closing = {}
+	for _, group in groups do
+		if group.tab == tab then
+			for _, file in group.files do
+				table.insert(closing, file.pane)
+			end
+			table.insert(closing, group.strip)
+		end
+	end
+	for _, pane in panes do
+		if pane.tab == tab and pane.pane ~= chat and not table.find(closing, pane.pane) then
+			if not file_of(pane) then
+				return nil
+			end
+			table.insert(closing, pane.pane)
+		end
+	end
+	for _, id in closing do
+		local read = cx.session:read(id)
+		if type(read) == "table" and read.dirty then
+			return nil
+		end
+	end
+	table.insert(closing, chat)
+	return closing
+end
+
+-- The chats that could close: not at work, not on screen, and not in a locked project.
+local function off_screen(cx): { [number]: { pid: number?, tab: number } }
+	local focused = cx.session:focused()
+	local here = focused and cx.session:tab_of(focused)
+	local locked, held = {}, {}
+	for _, session in cx.sessions:list() do
+		locked[session.id] = session.locked
+	end
+	for _, tab in cx.session:tabs() do
+		held[tab.id] = locked[tab.session]
+	end
+	local chats = {}
+	for _, agent in cx.agents:list() do
+		local tab = cx.session:tab_of(agent.pane)
+		if agent.state == "idle" and tab and tab ~= here and not held[tab] then
+			chats[agent.pane] = { pid = agent.pid, tab = tab }
+		end
+	end
+	return chats
+end
+
+-- The days count from a chat's last message; one just read stays a while longer.
+local function close_idle(cx, done)
+	local days = tern.kv.get("close_days")
+	local chats = {}
+	for pane, chat in off_screen(cx) do
+		if (seen[pane] or 0) <= tern.now() - IDLE_MINUTES * 60000 then
+			table.insert(chats, { pane = pane, pid = chat.pid })
+		end
+	end
+	ask(cx, { op = "idle", chats = chats, before = os.time() - days * DAY }, function(answer, cx)
+		remember(cx)
+		local still = off_screen(cx)
+		local closed = 0
+		for _, pane in answer.panes do
+			local groups, panes = file_groups(cx)
+			local closing = still[pane] and closable(cx, pane, still[pane].tab, groups, panes)
+			if closing then
+				for _, id in closing do
+					cx.layout:close(id)
+				end
+				closed += 1
+			end
+		end
+		if closed > 0 then
+			cx:toast("info", t("closing.closed", { count = closed }), t("closing.closed_hint"))
+		end
+		done(closed, cx)
+	end)
+end
+
+local function close_hourly(cx)
+	if tern.kv.get("close_days") then
+		close_idle(cx, function() end)
+	end
+	tern.timer(3600000, close_hourly)
+end
+-- By then a window just opened has its chats back.
+tern.timer(90000, close_hourly)
+
+local function set_closing(cx, days: number?)
+	tern.kv.set("close_days", days)
+	if not days then
+		cx:toast("info", t("closing.off"))
+		return
+	end
+	close_idle(cx, function(closed, cx)
+		if closed == 0 then
+			cx:toast("info", t("closing.on", { days = days }))
+		end
+	end)
+end
+
+function choose_closing(cx)
+	local now = tern.kv.get("close_days")
+	local items = {
+		{
+			label = t("closing.never"),
+			current = not now,
+			run = function(cx)
+				set_closing(cx, nil)
+			end,
+		},
+	}
+	local choices = { 1, 3, 7, 30 }
+	if now and not table.find(choices, now) then
+		table.insert(choices, now)
+		table.sort(choices)
+	end
+	for _, days in choices do
+		table.insert(items, {
+			label = t("closing.after", { days = days }),
+			current = now == days,
+			run = function(cx)
+				set_closing(cx, days)
+			end,
+		})
+	end
+	table.insert(items, {
+		label = t("closing.other"),
+		run = function(cx)
+			cx:prompt({ placeholder = t("closing.other_find"), icon = "clock", action = t("closing.key") }):next(function(typed, _err, cx)
+				if not typed or not cx then
+					return
+				end
+				local days = tonumber(string.match(typed, "^%s*(%d+)%s*$"))
+				if days and days >= 1 and days <= 365 then
+					set_closing(cx, days)
+				else
+					cx:toast("error", t("closing.bad"))
+				end
+			end)
+		end,
+	})
+	cx:pick({ placeholder = t("closing.find"), icon = "clock", action = t("closing.key"), items = items }):next(function(item, _err, cx)
+		if item and cx then
+			item.run(cx)
+		end
+	end)
+end
+
+tern.command({
+	id = "close_idle",
+	title = t("closing.title"),
+	description = t("closing.description"),
+	icon = "clock",
+	run = choose_closing,
+})
+
 tern.command({
 	id = "technical",
 	title = t("technical.title"),
@@ -987,34 +1318,65 @@ tern.command({
 	end,
 })
 
--- Going to a project folds the others, and a click on a folded one still looks inside.
--- Tern folds all or none, so folds.css keeps open the current one and those with a chat at work.
-local shown_project
+-- The last projects used stay open. Going to another folds the rest, and a click on a folded one
+-- still looks inside. Tern folds all or none, so folds.css keeps open the ones that should be.
+local OPEN_PROJECTS = 3
 
 local function folds_others(): boolean
 	return tern.kv.get("fold_projects") ~= false
 end
 
-local function fold_projects(cx)
-	local current = cx.sessions:current()
-	if folds_others() and current and current.id ~= shown_project then
-		shown_project = current.id
-		cx:command("collapse_all_sessions")
+-- The groups in the sidebar carry no name, but they are in the sessions' order.
+local kept_open
+local function keep_open(cx)
+	local css = ""
+	if folds_others() then
+		local recent, places = tern.kv.get("recent_projects") or {}, {}
+		for place, session in cx.sessions:list() do
+			if table.find(recent, session.id) then
+				table.insert(places, `:nth-child({place} of .nav-group)`)
+			end
+		end
+		css = tern.fs.read("folds.css")
+		if #places > 0 then
+			css = string.gsub(css, "%.recent,", `{table.concat(places, ", ")},`)
+		end
+	end
+	if css ~= kept_open then
+		kept_open = css
+		tern.css("folds", css)
 	end
 end
 
-local function keep_current_open()
-	tern.css("folds", if folds_others() then tern.fs.read("folds.css") else "")
+local function fold_projects(cx)
+	local current = cx.sessions:current()
+	local recent = tern.kv.get("recent_projects") or {}
+	if folds_others() and current and current.id ~= recent[1] then
+		local exists = {}
+		for _, session in cx.sessions:list() do
+			exists[session.id] = true
+		end
+		local now = { current.id }
+		for _, id in recent do
+			if id ~= current.id and exists[id] and #now < OPEN_PROJECTS then
+				table.insert(now, id)
+			end
+		end
+		tern.kv.set("recent_projects", now)
+		if not table.find(recent, current.id) then
+			cx:command("collapse_all_sessions")
+		end
+	end
+	keep_open(cx)
 end
-keep_current_open()
 
-tern.on("window_start", fold_projects)
-tern.on("focus", function(_ev, cx)
-	fold_projects(cx)
-end)
-tern.on("tab_created", function(_ev, cx)
-	fold_projects(cx)
-end)
+-- A plugin loaded into an open window gets no window_start.
+tern.timer(0, fold_projects)
+for _, event in { "focus", "tab_created", "tab_closed", "session_ended" } do
+	tern.on(event, function(_ev, cx)
+		fold_projects(cx)
+	end)
+end
 
 tern.command({
 	id = "fold_projects",
@@ -1024,8 +1386,8 @@ tern.command({
 	run = function(cx)
 		local fold = not folds_others()
 		tern.kv.set("fold_projects", fold)
-		keep_current_open()
-		shown_project = nil
+		tern.kv.set("recent_projects", nil)
+		keep_open(cx)
 		if fold then
 			fold_projects(cx)
 		else

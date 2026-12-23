@@ -27,13 +27,17 @@ end
 
 local ops = {}
 
-function ops.list()
+-- `there` says which of the folders asked about still exist.
+function ops.list(data)
 	local names = if fs.exists(root) then fs.list(root) else {}
-	local dirs = {}
+	local dirs, there = {}, {}
 	for _, name in names do
 		dirs[name] = join(root, name)
 	end
-	return { names = names, dirs = dirs }
+	for _, dir in data.dirs do
+		there[dir] = fs.exists(dir)
+	end
+	return { names = names, dirs = dirs, there = there }
 end
 
 function ops.create(data)
@@ -89,12 +93,15 @@ local function without_icon(title: string): string
 end
 
 -- A chat's file starts with a title line and a session line. One without a title
--- never got a message.
+-- never got a message, and one whose folder is gone can't be opened. `dirs` is nil for any folder.
 local function read_chat(path: string, first: string, second: string, dirs)
 	local ok, title, session = pcall(function()
 		return tern.json.decode(first), tern.json.decode(second)
 	end)
-	if not ok or title.type ~= "title" or (title.title or "") == "" or not dirs[folder_key(session.cwd)] then
+	if not ok or title.type ~= "title" or (title.title or "") == "" then
+		return nil
+	end
+	if (dirs and not dirs[folder_key(session.cwd)]) or not fs.exists(session.cwd) then
 		return nil
 	end
 	return { path = path, cwd = session.cwd, title = without_icon(title.title), at = unix(title.updatedAt) or 0 }
@@ -103,16 +110,28 @@ end
 -- Chats run to many megabytes, so only their first two lines are read.
 function ops.chats(data, ev)
 	local paths = {}
-	local dirs = {}
-	for _, cwd in data.dirs do
-		local key = folder_key(cwd)
-		local dir = chat_dir(cwd)
-		if not dirs[key] and fs.exists(dir) then
-			dirs[key] = true
-			for _, name in fs.list(dir) do
-				if string.match(name, "%.jsonl$") then
-					table.insert(paths, join(dir, name))
-				end
+	local function add(dir)
+		for _, name in fs.list(dir) do
+			if string.match(name, "%.jsonl$") then
+				table.insert(paths, join(dir, name))
+			end
+		end
+	end
+	local dirs = nil
+	if data.dirs then
+		dirs = {}
+		for _, cwd in data.dirs do
+			local key = folder_key(cwd)
+			local dir = chat_dir(cwd)
+			if not dirs[key] and fs.exists(dir) then
+				dirs[key] = true
+				add(dir)
+			end
+		end
+	elseif fs.exists(sessions) then
+		for _, name in fs.list(sessions) do
+			if string.sub(name, 1, 1) == "-" then
+				add(join(sessions, name))
 			end
 		end
 	end
@@ -246,15 +265,12 @@ local function has_programs(pid: number, children): boolean
 	return false
 end
 
--- Tern puts any chat to sleep when told to, even one at work or with nothing saved to wake
--- from, so what may sleep is decided here.
-function ops.sleep(data, ev)
-	if #data.chats == 0 then
-		return { slept = 0 }
-	end
+-- Tern puts to sleep or closes any chat when told to, even one at work or with nothing saved
+-- to come back from, so which of those offered may is decided here.
+local function at_rest(chats, ev, done)
 	local asked = {}
-	for _, chat in data.chats do
-		asked[chat.pane] = chat.pid
+	for _, chat in chats do
+		asked[chat.pane] = chat
 	end
 	local argv = if windows then powershell("processes") else { "ps", "-eo", "pid=,ppid=,args=" }
 	tern.process.run(argv, { timeout_ms = 20000 }):next(function(ps, ps_err)
@@ -270,35 +286,97 @@ function ops.sleep(data, ev)
 				children[at] = children[at] or {}
 				table.insert(children[at], { pid = tonumber(pid), args = args })
 			end
-			-- Tern still refuses some, such as a chat whose folder is gone, so only its yes counts.
-			local slept, waiting = 0, 1
-			local function finish()
-				waiting -= 1
-				if waiting == 0 then
-					ev:reply({ slept = slept })
-				end
-			end
+			local resting = {}
 			for _, pane in tern.json.decode(seen.stdout).panes do
-				local pid = asked[pane.pane]
+				local chat = asked[pane.pane]
+				-- One asleep has no program left.
 				if
-					pid
-					and pane.can_sleep
+					chat
+					and (pane.hibernated or (pane.can_sleep and chat.pid and not has_programs(chat.pid, children)))
 					and not pane.working
 					and not pane.keep_awake
-					and pane.quiet_ms >= data.quiet_ms
 					and fs.exists(pane.omp_session_file or "")
-					and not has_programs(pid, children)
 				then
-					waiting += 1
-					tern.process.run({ "tern", "hibernate", tostring(pane.pane) }, { timeout_ms = 30000 }):next(function(result)
-						if result and result.status == 0 then
-							slept += 1
-						end
-						finish()
-					end)
+					table.insert(resting, pane)
 				end
 			end
-			finish()
+			done(resting)
+		end)
+	end)
+	return nil
+end
+
+function ops.sleep(data, ev)
+	if #data.chats == 0 then
+		return { slept = 0 }
+	end
+	at_rest(data.chats, ev, function(resting)
+		-- Tern still refuses some, such as a chat whose folder is gone, so only its yes counts.
+		local slept, waiting = 0, 1
+		local function finish()
+			waiting -= 1
+			if waiting == 0 then
+				ev:reply({ slept = slept })
+			end
+		end
+		for _, pane in resting do
+			if not pane.hibernated and pane.quiet_ms >= data.quiet_ms then
+				waiting += 1
+				tern.process.run({ "tern", "hibernate", tostring(pane.pane) }, { timeout_ms = 30000 }):next(function(result)
+					if result and result.status == 0 then
+						slept += 1
+					end
+					finish()
+				end)
+			end
+		end
+		finish()
+	end)
+	return nil
+end
+
+-- The last message of each file, by its time. Going to sleep and waking write to the file too,
+-- and Tern's quiet time starts over when a chat is only drawn again, so neither will do.
+local LAST_MESSAGE = [[
+/^[{]"type":"message"/ && match($0, /"timestamp":"[^"]+"/) { at[FILENAME] = substr($0, RSTART + 13, RLENGTH - 14) }
+END { for (file in at) { print file; print at[file] } }
+]]
+
+-- Which of these chats had their last message before a time. One without any stays out.
+function ops.idle(data, ev)
+	if #data.chats == 0 then
+		return { panes = {} }
+	end
+	at_rest(data.chats, ev, function(resting)
+		if #resting == 0 then
+			ev:reply({ panes = {} })
+			return
+		end
+		local paths, pane_of = {}, {}
+		for _, pane in resting do
+			table.insert(paths, pane.omp_session_file)
+			pane_of[pane.omp_session_file] = pane.pane
+		end
+		local argv, stdin
+		if windows then
+			argv, stdin = powershell("last"), table.concat(paths, "\n")
+		else
+			argv = { "env", "LC_ALL=C", "awk", LAST_MESSAGE }
+			table.move(paths, 1, #paths, #argv + 1, argv)
+		end
+		tern.process.run(argv, { stdin = stdin, timeout_ms = 60000 }):next(function(result, err)
+			if err or result.status ~= 0 then
+				ev:reply({ error = tostring(err or result.stderr) })
+				return
+			end
+			local panes = {}
+			for path, iso in string.gmatch(result.stdout, "([^\r\n]+)\r?\n([^\r\n]+)") do
+				local at = unix(iso)
+				if at and at <= data.before then
+					table.insert(panes, pane_of[path])
+				end
+			end
+			ev:reply({ panes = panes })
 		end)
 	end)
 	return nil

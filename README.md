@@ -7,8 +7,8 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 ## What changes
 
 - **A sidebar with names:** New chat, Projects, Files, Carly, Settings and Notifications.
-- **Projects:** each one is a folder in `Documents/Projects` with its own chats and instructions. Projects you're not in fold on their own, unless one of their chats is working.
-- **Earlier chats:** open them again from **Projects → Earlier chats…**
+- **Projects:** each one is a folder in `Documents/Projects` with its own chats and instructions. The last 3 you used stay open in the sidebar; the others fold on their own, unless one of their chats is working.
+- **Earlier chats:** open them again from **Projects → Earlier chats…**, or **All earlier chats…** for those of any folder. A project whose chats you closed stays in **Projects**, marked as closed: choose it to open one of its chats or start another.
 - **A real file browser:** Files opens Tern's own, with icons, columns, previews and back and forward, beside the chat. Pressing it again closes it.
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file.
 - **No technical details:** the assistant's steps, tokens, git and the advanced pages of Settings are hidden.
@@ -52,14 +52,15 @@ Find them by name with `Ctrl+Shift+P`:
 | --- | --- |
 | Use the simple view | Places the buttons and sets Tern up |
 | Show or hide technical options | Brings back what this view hides |
-| Fold or keep open the projects you're not in | On by default |
+| Fold or keep open the projects you don't use | On by default |
 | Put idle chats to sleep or not | On by default |
 | Free up memory | Puts the chats you haven't used in the last 5 minutes to sleep now |
+| Close idle chats on their own… | Closes the chats without messages for the days you choose, with the files open beside them. Off by default. A chat sharing its tab with a terminal or unsaved changes stays |
 
 ## Before you use it
 
-- Tested with Tern 1.0.2 on Linux. Windows is supported but hasn't been tried on a real one yet: if something fails, please open an issue. The low-memory warning works on both, but not on macOS.
-- Sleeping chats rely on Tern's hibernation, which is experimental. The chat you're looking at never sleeps, nor do chats that are working, have programs running or have no messages yet.
+- Tested with Tern 1.0.3 on Linux. Windows is supported but hasn't been tried on a real one yet: if something fails, please open an issue. The low-memory warning works on both, but not on macOS.
+- Sleeping chats rely on Tern's hibernation, which is experimental. The chat you're looking at never sleeps or closes on its own, nor do chats that are working, have programs running or have no messages yet.
 
 ## Uninstall
 

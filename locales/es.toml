@@ -25,6 +25,10 @@ instructions_hint = "Lo que el asistente debe saber siempre"
 bad_name = "Elige otro nombre"
 bad_name_why = "No puede empezar por un punto ni contener / \\ :"
 exists = "Ya hay un proyecto llamado «{name}»"
+closed = "cerrado"
+closed_find = "¿Qué quieres abrir de «{name}»?"
+forget = "Quitar de esta lista"
+forget_hint = "No borra su carpeta ni sus chats"
 
 [view]
 title = "Usar la vista sencilla"
@@ -48,11 +52,28 @@ hint = "Vuelve a abrir un chat de «{name}»"
 find = "¿Qué chat quieres volver a abrir?"
 open = "abierto ahora"
 none = "Aquí todavía no hay chats anteriores"
+all = "Todos los chats anteriores…"
+all_hint = "De cualquier carpeta, también de proyectos cerrados"
+
+[closing]
+title = "Cerrar solos los chats parados…"
+description = "Tras los días sin mensajes que elijas. Puedes volver a abrirlos desde Proyectos"
+find = "¿Cuándo cerrar un chat parado? Podrás volver a abrirlo"
+key = "elegir"
+never = "Nunca"
+after = "Tras {days, plural, one {# día} other {# días}} sin mensajes"
+other = "Otro número de días…"
+other_find = "¿Cuántos días? Por ejemplo: 5"
+bad = "Escribe un número de días, del 1 al 365"
+on = "Los chats parados se cerrarán tras {days, plural, one {# día} other {# días}}"
+off = "Los chats parados ya no se cerrarán solos"
+closed = "{count, plural, one {# chat parado cerrado} other {# chats parados cerrados}}"
+closed_hint = "Para volver a abrir, ve a Proyectos"
 
 [folds]
-title = "Contraer o no los proyectos en los que no estás"
-description = "Al cambiar de proyecto, los demás se contraen solos, salvo los que tienen un chat trabajando"
-on = "Los proyectos en los que no estás se contraen solos"
+title = "Contraer o no los proyectos que no usas"
+description = "Se quedan abiertos los 3 últimos que has usado y los que tienen un chat trabajando"
+on = "Solo se quedan abiertos los 3 últimos proyectos que has usado"
 off = "Los proyectos ya no se contraen solos"
 
 [files]

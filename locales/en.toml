@@ -21,6 +21,10 @@ instructions_hint = "What the assistant should always know"
 bad_name = "Choose another name"
 bad_name_why = "It can't start with a dot or contain / \\ :"
 exists = "There is already a project called “{name}”"
+closed = "closed"
+closed_find = "What do you want to open in “{name}”?"
+forget = "Remove from this list"
+forget_hint = "Its folder and chats aren't deleted"
 
 [view]
 title = "Use the simple view"
@@ -44,11 +48,28 @@ hint = "Reopen a chat from “{name}”"
 find = "Which chat do you want to reopen?"
 open = "open now"
 none = "There are no earlier chats here yet"
+all = "All earlier chats…"
+all_hint = "From any folder, closed projects too"
+
+[closing]
+title = "Close idle chats on their own…"
+description = "After the days you choose without a message. You can open them again from Projects"
+find = "When should an idle chat close? You can open it again"
+key = "choose"
+never = "Never"
+after = "{days, plural, one {After # day} other {After # days}} without messages"
+other = "Another number of days…"
+other_find = "How many days? For example: 5"
+bad = "Type a number of days from 1 to 365"
+on = "Idle chats will close {days, plural, one {after # day} other {after # days}}"
+off = "Idle chats no longer close on their own"
+closed = "{count, plural, one {# idle chat closed} other {# idle chats closed}}"
+closed_hint = "To open again, go to Projects"
 
 [folds]
-title = "Fold or keep open the projects you're not in"
-description = "Going to a project folds the others, except those with a chat at work"
-on = "Projects you're not in fold on their own"
+title = "Fold or keep open the projects you don't use"
+description = "The last 3 you used stay open, and those with a chat at work"
+on = "Only the last 3 projects you used stay open"
 off = "Projects no longer fold on their own"
 
 [files]

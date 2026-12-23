@@ -1,6 +1,7 @@
-/* These stay open while the others are folded (window.luau): the current project, and any with
-   a chat at work or waiting for an answer, until it is done. */
-#sidebar .nav-group.collapsed:is(.g-sp-cur, :has(.nav-row.working), :has(.nav-row .tn-dk-c[data-st='waiting'])) {
+/* These stay open while the others are folded: the current project, the last ones used (window.luau
+   puts their places in for .recent) and any with a chat at work or waiting for an answer, until it
+   is done. */
+#sidebar .nav-group.collapsed:is(.g-sp-cur, .recent, :has(.nav-row.working), :has(.nav-row .tn-dk-c[data-st='waiting'])) {
 	& > .nav-items {
 		display: block !important;
 		height: auto !important;

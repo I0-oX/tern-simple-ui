@@ -1,23 +1,28 @@
 # What host.luau asks of awk, ps and /proc on Linux, for Windows PowerShell 5.1 and later.
-param([Parameter(Mandatory)][ValidateSet('chats', 'memory', 'processes')][string]$Op)
+param([Parameter(Mandatory)][ValidateSet('chats', 'last', 'memory', 'processes')][string]$Op)
 
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $out = New-Object System.IO.StreamWriter ([Console]::OpenStandardOutput()), $utf8
 $out.NewLine = "`n"
 
+# A chat that is open is being written to, so writers are let in. Nothing when it can't be read.
+function Open-Chat([string]$Path) {
+	try {
+		$file = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete')
+	} catch [System.IO.IOException], [System.UnauthorizedAccessException] {
+		return $null
+	}
+	return New-Object System.IO.StreamReader $file, $utf8
+}
+
 switch ($Op) {
 	# Paths come in on stdin, one per line. Each file answers with its path and first two lines.
 	'chats' {
 		$paths = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), $utf8
 		while ($null -ne ($path = $paths.ReadLine())) {
-			# A chat that is open is being written to, so writers are let in.
-			try {
-				$file = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]'ReadWrite, Delete')
-			} catch [System.IO.IOException], [System.UnauthorizedAccessException] {
-				continue
-			}
-			$lines = New-Object System.IO.StreamReader $file, $utf8
+			$lines = Open-Chat $path
+			if ($null -eq $lines) { continue }
 			$first = $lines.ReadLine()
 			$second = $lines.ReadLine()
 			$lines.Dispose()
@@ -25,6 +30,23 @@ switch ($Op) {
 				$out.WriteLine($path)
 				$out.WriteLine($first)
 				$out.WriteLine($second)
+			}
+		}
+	}
+	# Paths come in the same way. Each file answers with its path and the time of its last message.
+	'last' {
+		$paths = New-Object System.IO.StreamReader ([Console]::OpenStandardInput()), $utf8
+		while ($null -ne ($path = $paths.ReadLine())) {
+			$lines = Open-Chat $path
+			if ($null -eq $lines) { continue }
+			$last = $null
+			while ($null -ne ($line = $lines.ReadLine())) {
+				if ($line.StartsWith('{"type":"message"', [System.StringComparison]::Ordinal)) { $last = $line }
+			}
+			$lines.Dispose()
+			if ($last -match '"timestamp":"([^"]+)"') {
+				$out.WriteLine($path)
+				$out.WriteLine($Matches[1])
 			}
 		}
 	}

@@ -1,6 +1,6 @@
 /* Studio layout with side tabs: New chat, Files and Projects become named rows above the tabs. */
 html.lay-studio.tabs-v {
-	aside#sidebar:has(> .tn-vt-find) > nav.tn-vt.turn {
+	aside#sidebar:has(> .tn-vt-find) > nav.tn-vt {
 		margin-top: 152px;
 	}
 	/* Project names read as headings: as large as the chats under them, and darker. */
@@ -54,7 +54,7 @@ html.lay-studio.tabs-v {
 	/* Only while memory runs low: otherwise it is blank, which Tern shows as its name. The chats below make room for it. */
 	#widgetbar .wg:is([data-widget='simple-ui/memory'], [data-widget='simple-ui/claude']).blank { display: none !important; }
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/memory'] { top: 186px; }
-	body:has(#widgetbar .wg[data-widget='simple-ui/memory']:not(.blank)) aside#sidebar:has(> .tn-vt-find) > nav.tn-vt.turn { margin-top: 188px; }
+	body:has(#widgetbar .wg[data-widget='simple-ui/memory']:not(.blank)) aside#sidebar:has(> .tn-vt-find) > nav.tn-vt { margin-top: 188px; }
 	body:has(#widgetbar .wg[data-widget='simple-ui/projects']) nav#tabbar > .tb-in:has(> .tb-files) #tn-session-tab {
 		display: none;
 	}
