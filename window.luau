@@ -656,8 +656,8 @@ local function check_memory(cx)
 	end)
 end
 
--- What has been used of each provider's limits, in place of Tern's own widgets for them: a plugin
--- can't add to their cards, and this one also shows the saved resets and spends them.
+-- What has been used of each provider's limits, a widget for each, in place of Tern's own: a
+-- plugin can't add to their cards, and these also show the saved resets and spend them.
 type Limit = { id: string, label: string, window: string?, hours: number?, model: string?, used: number, at: number? }
 type Reset = { clears: { string }, at: number?, target: string? }
 type Account = { provider: string, who: string?, plan: string?, read: number, limits: { Limit }, resets: { Reset }? }
@@ -683,27 +683,7 @@ local function provider_name(id: string): string
 		or string.gsub(string.gsub(id, "%-", " "), "%f[%a]%a", string.upper)
 end
 
--- The providers that have limits, and the one on show: the one last chosen, else Claude.
-local function usage_providers(): ({ string }, string?)
-	local providers = {}
-	for _, account in usage.accounts do
-		if not table.find(providers, account.provider) then
-			table.insert(providers, account.provider)
-		end
-	end
-	table.sort(providers, function(a, b)
-		return provider_name(a) < provider_name(b)
-	end)
-	for _, wanted in { tern.kv.get("usage_provider") or "", "anthropic" } do
-		if table.find(providers, wanted) then
-			return providers, wanted
-		end
-	end
-	return providers, providers[1]
-end
-
-local function shown_accounts(): { Account }
-	local _, provider = usage_providers()
+local function accounts_of(provider: string): { Account }
 	local accounts = {}
 	for _, account in usage.accounts do
 		if account.provider == provider then
@@ -714,6 +694,12 @@ local function shown_accounts(): { Account }
 end
 
 local register_usage
+-- Widget ids to providers: an id takes only some characters, and 32 of them.
+local usage_widgets: { [string]: string } = {}
+
+local function usage_widget(provider: string): string
+	return string.sub("usage-" .. string.gsub(string.lower(provider), "[^%w]", "-"), 1, 32)
+end
 
 local function read_usage(cx, fresh: boolean?)
 	if usage.busy then
@@ -726,6 +712,7 @@ local function read_usage(cx, fresh: boolean?)
 		if not problem then
 			usage.accounts = answer.accounts
 			register_usage()
+			tern.chrome.refresh()
 			return
 		end
 		-- Tried again on the next tick, as when Tern has just started.
@@ -739,7 +726,7 @@ end
 
 local function usage_placed(cx): boolean
 	for _, widget in cx.settings:get("widgets") do
-		if widget.id == "simple-ui/usage" then
+		if string.sub(widget.id, 1, 16) == "simple-ui/usage-" then
 			return true
 		end
 	end
@@ -810,10 +797,9 @@ local function left(at: number): string
 end
 
 -- The rows' ids are what simple.css lays them out by, as Tern's own card is.
-local function usage_card()
+local function usage_card(accounts: { Account })
 	local card = {}
-	local providers, shown = usage_providers()
-	for i, account in shown_accounts() do
+	for i, account in accounts do
 		local who = {}
 		table.insert(who, account.who)
 		table.insert(who, account.plan)
@@ -830,14 +816,6 @@ local function usage_card()
 			actions = { { id = "refresh", label = t("usage.refresh") } },
 		})
 		table.insert(card, { heading = true, text = t("usage.limits") })
-		if i == 1 and #providers > 1 then
-			local tabs = {}
-			-- A card's row holds six at most.
-			for n = 1, math.min(#providers, 6) do
-				table.insert(tabs, { id = providers[n], label = provider_name(providers[n]), selected = providers[n] == shown })
-			end
-			table.insert(card, { id = "provider", tabs = true, actions = tabs })
-		end
 		for n, limit in account.limits do
 			table.insert(card, {
 				id = `limit-{i}-{n}`,
@@ -887,8 +865,9 @@ local function usage_card()
 	return card
 end
 
-local function render_usage(_pane)
-	local account = shown_accounts()[1]
+local function render_usage(provider: string)
+	local accounts = accounts_of(provider)
+	local account = accounts[1]
 	if not account then
 		return nil
 	end
@@ -900,26 +879,43 @@ local function render_usage(_pane)
 	if account.resets and #account.resets > 0 then
 		table.insert(parts, t("usage.saved", { count = #account.resets }))
 	end
-	return { text = table.concat(parts, "  ·  "), value = fullest, card = usage_card() }
+	return { text = table.concat(parts, "  ·  "), value = fullest, card = usage_card(accounts) }
 end
 
--- A card is headed by its widget's name and icon, which here are those of the provider on show.
+-- A widget for each provider that has reported limits. They are kept, so that one in the bar is
+-- there as soon as Tern starts, before its limits are read.
 function register_usage()
-	local _, provider = usage_providers()
-	local function register(icon: string)
-		tern.chrome.widget("usage", {
-			name = if provider then provider_name(provider) else t("usage.title"),
-			description = t("usage.description"),
-			icon = icon,
-			styles = { "bar", "text" },
-			render = render_usage,
-		})
+	local providers = tern.kv.get("usage_providers") or {}
+	local known = #providers
+	for _, account in usage.accounts do
+		if not table.find(providers, account.provider) then
+			table.insert(providers, account.provider)
+		end
 	end
-	-- Tern has no logo for some, and refuses the name.
-	if not (provider and pcall(register, `provider:{provider}`)) then
-		register("gauge")
+	if #providers > known then
+		tern.kv.set("usage_providers", providers)
 	end
-	tern.chrome.refresh()
+	for _, provider in providers do
+		local id = usage_widget(provider)
+		if not usage_widgets[id] then
+			usage_widgets[id] = provider
+			local function register(icon: string)
+				tern.chrome.widget(id, {
+					name = provider_name(provider),
+					description = t("usage.description"),
+					icon = icon,
+					styles = { "bar", "text" },
+					render = function(_pane)
+						return render_usage(provider)
+					end,
+				})
+			end
+			-- Tern has no logo for some, and refuses the name.
+			if not pcall(register, `provider:{provider}`) then
+				register("gauge")
+			end
+		end
+	end
 end
 register_usage()
 
@@ -942,20 +938,17 @@ local function spend_reset(cx, target: string)
 end
 
 tern.on("widget_action", function(ev, cx)
-	if ev.widget ~= "usage" then
+	local provider = usage_widgets[ev.widget]
+	if not provider then
 		return false
 	end
-	if ev.row == "provider" then
-		tern.kv.set("usage_provider", ev.act)
-		usage.asking = nil
-		register_usage()
-	elseif ev.act == "refresh" then
+	if ev.act == "refresh" then
 		read_usage(cx, true)
 	elseif ev.act == "no" then
 		usage.asking = nil
 	else
 		local i, n = string.match(ev.row, "^reset%-(%d+)%-(%d+)")
-		local account = shown_accounts()[tonumber(i)]
+		local account = accounts_of(provider)[tonumber(i)]
 		local reset = account and account.resets and account.resets[tonumber(n)]
 		if reset and reset.target and not usage.spending then
 			if ev.act == "use" then
@@ -973,7 +966,8 @@ local ticks = 0
 local function tick(cx)
 	mark_seen(cx)
 	remember(cx)
-	if usage_placed(cx) then
+	-- Read once even with none in the bar, to know which there are to choose from.
+	if usage_placed(cx) or not tern.kv.get("usage_providers") then
 		if not usage.read or tern.now() - usage.read >= 5 * 60000 then
 			read_usage(cx)
 		end
@@ -1052,14 +1046,13 @@ tern.command({
 	description = t("view.description"),
 	icon = "sidebar",
 	run = function(cx)
-		local widgets, placed = {}, {}
-		for _, widget in cx.settings:get("widgets") do
-			-- One widget shows every provider, in the place of the first of Tern's.
-			if string.sub(widget.id, 1, 6) == "usage:" then
-				widget = { id = "simple-ui/usage" }
-			end
-			if widget.id ~= "simple-ui/usage" or not placed[widget.id] then
-				table.insert(widgets, widget)
+		local widgets = cx.settings:get("widgets")
+		local placed = {}
+		for _, widget in widgets do
+			-- Tern's limits of a provider give way to the ones here, where there are any.
+			local id = string.match(widget.id, "^usage:(.+)$")
+			if id and usage_widgets[usage_widget(id)] then
+				widget.id, widget.style = `simple-ui/{usage_widget(id)}`, nil
 			end
 			placed[widget.id] = true
 		end

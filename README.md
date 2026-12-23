@@ -13,7 +13,7 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file.
 - **No technical details:** the assistant's steps, tokens, git and the advanced pages of Settings are hidden.
 - **Less memory:** chats you haven't used or looked at for an hour, or the time you choose, go to sleep, and typing in one wakes it. When the computer runs low, a **Free up memory** button appears.
-- **Usage limits with your saved resets:** for any provider that reports them, such as Claude or Codex: what you've used, when it renews in your own time zone, and a button to use a saved reset, which asks first. With several, choose which one the bar shows from its card.
+- **Usage limits with your saved resets:** for any provider that reports them, such as Claude or Codex: what you've used, when it renews in your own time zone, and a button to use a saved reset, which asks first. Each provider has its own widget: choose which to show in **Edit widgets**.
 - **Themes:** Windows 11, Claude and dsh, each in dark and light.
 
 It speaks English and Spanish, following Tern's language.
