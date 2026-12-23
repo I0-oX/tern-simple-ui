@@ -11,7 +11,7 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 - **Earlier chats:** open them again from **Projects → Earlier chats…**
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file.
 - **No technical details:** the assistant's steps, tokens, git and the advanced pages of Settings are hidden.
-- **Less memory:** chats left idle for 30 minutes go to sleep, and typing in one wakes it. When the computer runs low, a **Free up memory** button appears.
+- **Less memory:** chats you haven't used or looked at for an hour go to sleep, and typing in one wakes it. When the computer runs low, a **Free up memory** button appears.
 - **Themes:** Windows 11, Claude and dsh, each in dark and light.
 
 It speaks English and Spanish, following Tern's language.
@@ -33,6 +33,13 @@ mkdir -p ~/.config/tern/themes
 cp "$(tern plugin dir)"/simple-ui/themes/*.css ~/.config/tern/themes/
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force "$env:APPDATA\Tern\themes"
+Copy-Item "$(tern plugin dir)\simple-ui\themes\*.css" "$env:APPDATA\Tern\themes"
+```
+
 Pick one in **Settings → Appearance**, where they come first in the list.
 
 ## Options
@@ -45,11 +52,11 @@ Find them by name with `Ctrl+Shift+P`:
 | Show or hide technical options | Brings back what this view hides |
 | Fold or keep open the projects you're not in | On by default |
 | Put idle chats to sleep or not | On by default |
-| Free up memory | Puts the chats you're not using to sleep now |
+| Free up memory | Puts the chats you haven't used in the last 5 minutes to sleep now |
 
 ## Before you use it
 
-- Tested with Tern 1.0.2 on Linux. The low-memory warning only works on Linux.
+- Tested with Tern 1.0.2 on Linux. Windows is supported but hasn't been tried on a real one yet: if something fails, please open an issue. The low-memory warning works on both, but not on macOS.
 - Sleeping chats rely on Tern's hibernation, which is experimental. The chat you're looking at never sleeps, nor do chats that are working, have programs running or have no messages yet.
 
 ## Uninstall

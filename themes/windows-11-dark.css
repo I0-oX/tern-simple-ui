@@ -34,7 +34,8 @@
 	--win-raised: rgba(255, 255, 255, 0.08);
 	--win-card: #323642;
 	--win-shadow: rgba(0, 0, 0, 0.3);
-	--win-folder: #ffca28;
+	--win-folder: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Cpath%20fill='%23e09a26'%20d='M1%203.5a1.2%201.2%200%200%201%201.2-1.2h3.5l1.7%201.7h6.4a1.2%201.2%200%200%201%201.2%201.2v7.3a1.2%201.2%200%200%201-1.2%201.2H2.2A1.2%201.2%200%200%201%201%2012.5z'/%3E%3Cpath%20fill='%23ffd15c'%20d='M1%206.7a1.2%201.2%200%200%201%201.2-1.2h11.6a1.2%201.2%200%200%201%201.2%201.2v5.8a1.2%201.2%200%200%201-1.2%201.2H2.2A1.2%201.2%200%200%201%201%2012.5z'/%3E%3C/svg%3E");
+	--win-folder-open: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Cpath%20fill='%23e09a26'%20d='M1%203.5a1.2%201.2%200%200%201%201.2-1.2h3.5l1.7%201.7h6.4a1.2%201.2%200%200%201%201.2%201.2v7.3a1.2%201.2%200%200%201-1.2%201.2H2.2A1.2%201.2%200%200%201%201%2012.5z'/%3E%3Cpath%20fill='%23ffd15c'%20d='M4%206.7h11a.8.8%200%200%201%20.77%201.03l-1.5%205.1a1.2%201.2%200%200%201-1.15.87H2.2a1%201%200%200%201-.96-1.28l1.6-5.1A1.2%201.2%200%200%201%204%206.7z'/%3E%3C/svg%3E");
 	--win-purple: #d59bf0;
 	--ansi0: #0c0c0c;
 	--ansi1: #e74856;
@@ -108,10 +109,17 @@ body {
 	background: color-mix(in srgb, var(--win-raised) 80%, transparent);
 }
 
-/* Icons have colors, as in Settings, and folders are Explorer's yellow. */
+/* Icons have colors, as in Settings, and folders are Explorer's: filled, in two yellows. */
+#widgetbar .wg[data-widget='simple-ui/projects'] .wg-ico,
+.ft-row.dir .ft-ic {
+	background: var(--win-folder) center / 16px 16px no-repeat;
+}
+.ft-row.dir.open .ft-ic {
+	background-image: var(--win-folder-open);
+}
 #widgetbar .wg[data-widget='simple-ui/projects'] .wg-ico svg,
 .ft-row.dir .ft-ic svg {
-	color: var(--win-folder);
+	opacity: 0;
 }
 #widgetbar .wg[data-widget='simple-ui/new-chat'] .wg-ico svg,
 nav#tabbar .tb-files svg {

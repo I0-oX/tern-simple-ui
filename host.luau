@@ -2,21 +2,42 @@
 -- AGENTS.md, which the agent reads at the start of every chat in the folder.
 local fs = tern.fs
 
-local home = tern.getenv("HOME") or tern.getenv("USERPROFILE")
-local root = `{home}/Documents/Projects`
+-- Windows has no awk, ps or /proc, so windows.ps1 answers for them there.
+local windows = tern.runtime.os == "windows"
+
+local function join(...: string): string
+	return table.concat({ ... }, if windows then "\\" else "/")
+end
+
+local home = tern.getenv(if windows then "USERPROFILE" else "HOME")
+local root = join(home, "Documents", "Projects")
+
+local function powershell(op: string): { string }
+	return { "powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", join(tern.plugin.dir, "windows.ps1"), op }
+end
+
+-- One spelling per folder: Windows takes either slash and ignores case.
+local function folder_key(path: string): string
+	return if windows then string.lower((string.gsub(path, "/", "\\"))) else path
+end
 
 local function instructions(name: string): string
-	return `{root}/{name}/AGENTS.md`
+	return join(root, name, "AGENTS.md")
 end
 
 local ops = {}
 
 function ops.list()
-	return { root = root, names = if fs.exists(root) then fs.list(root) else {} }
+	local names = if fs.exists(root) then fs.list(root) else {}
+	local dirs = {}
+	for _, name in names do
+		dirs[name] = join(root, name)
+	end
+	return { names = names, dirs = dirs }
 end
 
 function ops.create(data)
-	local dir = `{root}/{data.name}`
+	local dir = join(root, data.name)
 	if fs.exists(dir) then
 		return { error = tern.i18n.t("projects.exists", { name = data.name }) }
 	end
@@ -35,13 +56,15 @@ function ops.instructions(data)
 	return { path = path }
 end
 
-local sessions = `{home}/.omp/agent/sessions`
+local sessions = join(home, ".omp", "agent", "sessions")
 
--- omp keeps a folder's chats in one directory, named after the folder with dashes
--- for slashes, relative to home when inside it.
+-- omp keeps a folder's chats in one directory, named after the folder with dashes for
+-- slashes and colons: -Documents-Trip inside home, --srv-site-- or --D--Trip-- elsewhere.
 local function chat_dir(cwd: string): string
-	local path = if string.sub(cwd, 1, #home + 1) == home .. "/" then string.sub(cwd, #home + 1) else cwd
-	return `{sessions}/{string.gsub(path, "/", "-")}`
+	local base = folder_key(home)
+	local inside = folder_key(cwd) == base or folder_key(string.sub(cwd, 1, #home + 1)) == join(base, "")
+	local path = string.gsub(string.gsub(if inside then string.sub(cwd, #home + 1) else cwd, "^[/\\]", ""), "[/\\:]", "-")
+	return join(sessions, if inside then `-{path}` else `--{path}--`)
 end
 
 local function unix(iso: string): number?
@@ -64,31 +87,39 @@ local function read_chat(path: string, first: string, second: string, dirs)
 	local ok, title, session = pcall(function()
 		return tern.json.decode(first), tern.json.decode(second)
 	end)
-	if not ok or title.type ~= "title" or (title.title or "") == "" or not dirs[session.cwd] then
+	if not ok or title.type ~= "title" or (title.title or "") == "" or not dirs[folder_key(session.cwd)] then
 		return nil
 	end
 	return { path = path, cwd = session.cwd, title = without_icon(title.title), at = unix(title.updatedAt) or 0 }
 end
 
--- Chats run to many megabytes, so awk reads just their first two lines.
+-- Chats run to many megabytes, so only their first two lines are read.
 function ops.chats(data, ev)
-	local argv = { "awk", "FNR == 1 { first = $0 } FNR == 2 { print FILENAME; print first; print; nextfile }" }
+	local paths = {}
 	local dirs = {}
 	for _, cwd in data.dirs do
-		dirs[cwd] = true
+		local key = folder_key(cwd)
 		local dir = chat_dir(cwd)
-		if fs.exists(dir) then
+		if not dirs[key] and fs.exists(dir) then
+			dirs[key] = true
 			for _, name in fs.list(dir) do
 				if string.match(name, "%.jsonl$") then
-					table.insert(argv, `{dir}/{name}`)
+					table.insert(paths, join(dir, name))
 				end
 			end
 		end
 	end
-	if #argv == 2 then
+	if #paths == 0 then
 		return { chats = {} }
 	end
-	tern.process.run(argv, { timeout_ms = 10000 }):next(function(result, err)
+	local argv, stdin
+	if windows then
+		argv, stdin = powershell("chats"), table.concat(paths, "\n")
+	else
+		argv = { "awk", "FNR == 1 { first = $0 } FNR == 2 { print FILENAME; print first; print; nextfile }" }
+		table.move(paths, 1, #paths, #argv + 1, argv)
+	end
+	tern.process.run(argv, { stdin = stdin, timeout_ms = 10000 }):next(function(result, err)
 		if err or result.status ~= 0 then
 			ev:reply({ error = tostring(err or result.stderr) })
 			return
@@ -132,7 +163,7 @@ tern.block.define("tabs", {
 	view = function(state)
 		local items = {}
 		for _, item in state.items do
-			local name = string.match(item.path, "([^/]+)/*$") or item.path
+			local name = string.match(item.path, if windows then "([^/\\]+)[/\\]*$" else "([^/]+)/*$") or item.path
 			local kind = string.lower(string.match(name, "%.(%w+)$") or "")
 			table.insert(items, { id = item.id, label = name, icon = icons[kind] or "file", title = item.path, close = tern.i18n.t("files.close", { name = name }) })
 		end
@@ -168,13 +199,10 @@ function ops.tabs(data)
 end
 
 -- Low: little memory left, or some left but the swap that backs it is used up. Tight is
--- where a warning already showing stays. Only Linux says so in a file; elsewhere never.
-function ops.memory()
-	if not fs.exists("/proc/meminfo") then
-		return { low = false, tight = false }
-	end
+-- where a warning already showing stays.
+local function pressure(meminfo: string)
 	local kb = {}
-	for name, value in string.gmatch(fs.read("/proc/meminfo"), "(%w+):%s+(%d+)") do
+	for name, value in string.gmatch(meminfo, "(%w+):%s+(%d+)") do
 		kb[name] = tonumber(value)
 	end
 	local free = kb.MemAvailable / kb.MemTotal
@@ -182,11 +210,28 @@ function ops.memory()
 	return { low = free < 0.1 or (free < 0.2 and swap_full), tight = free < 0.2 }
 end
 
+-- macOS has no such figures, so it never warns.
+function ops.memory(_data, ev)
+	if not windows then
+		return if fs.exists("/proc/meminfo") then pressure(fs.read("/proc/meminfo")) else { low = false, tight = false }
+	end
+	tern.process.run(powershell("memory"), { timeout_ms = 20000 }):next(function(result, err)
+		if err or result.status ~= 0 then
+			ev:reply({ error = tostring(err or result.stderr) })
+		else
+			ev:reply(pressure(result.stdout))
+		end
+	end)
+	return nil
+end
+
 -- Programs a chat started that still run (a server, a build) would die with it. The
--- assistant's own helpers don't count.
+-- assistant's own helpers don't count, nor does the console Windows gives each of them.
 local function has_programs(pid: number, children): boolean
 	for _, child in children[pid] or {} do
-		local helper = string.find(child.args, "__omp_worker", 1, true) or string.find(child.args, "/omp-python-runner-", 1, true)
+		local helper = string.find(child.args, "__omp_worker", 1, true)
+			or string.find(child.args, "[/\\]omp%-python%-runner%-")
+			or (windows and string.find(string.lower(child.args), "conhost.exe", 1, true))
 		if not helper or has_programs(child.pid, children) then
 			return true
 		end
@@ -204,7 +249,8 @@ function ops.sleep(data, ev)
 	for _, chat in data.chats do
 		asked[chat.pane] = chat.pid
 	end
-	tern.process.run({ "ps", "-eo", "pid=,ppid=,args=" }, { timeout_ms = 10000 }):next(function(ps, ps_err)
+	local argv = if windows then powershell("processes") else { "ps", "-eo", "pid=,ppid=,args=" }
+	tern.process.run(argv, { timeout_ms = 20000 }):next(function(ps, ps_err)
 		tern.process.run({ "tern", "inspect", "--json" }, { timeout_ms = 10000 }):next(function(seen, seen_err)
 			local err = ps_err or seen_err
 			if err or ps.status ~= 0 or seen.status ~= 0 then

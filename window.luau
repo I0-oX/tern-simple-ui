@@ -59,6 +59,8 @@ local function ask(cx, message, done)
 	end)
 end
 
+local windows = tern.runtime.os == "windows"
+
 local function new_project(cx)
 	cx:prompt({ placeholder = t("projects.name"), icon = "folder", action = t("projects.name_key") })
 		:next(function(typed, _err, cx)
@@ -66,7 +68,8 @@ local function new_project(cx)
 			if not cx or not name or name == "" then
 				return
 			end
-			if string.find(name, "[/\\:%c]") or string.sub(name, 1, 1) == "." then
+			local refused = if windows then '[/\\:%c<>"|?*]' else "[/\\:%c]"
+			if string.find(name, refused) or string.sub(name, 1, 1) == "." then
 				cx:toast("error", t("projects.bad_name"), t("projects.bad_name_why"))
 				return
 			end
@@ -139,8 +142,9 @@ local function past_chats(cx, dirs)
 				if pane then
 					cx.layout:focus(pane)
 				else
-					local file = string.gsub(item.chat.path, "'", "'\\''")
-					cx.layout:new_tab({ cwd = item.chat.cwd, command = `omp --resume '{file}'` })
+					-- PowerShell and cmd both take double quotes, which no Windows path can hold.
+					local file = if windows then `"{item.chat.path}"` else `'{string.gsub(item.chat.path, "'", "'\\''")}'`
+					cx.layout:new_tab({ cwd = item.chat.cwd, command = `omp --resume {file}` })
 				end
 			end)
 	end)
@@ -158,7 +162,7 @@ local function projects(cx)
 		local rows = {}
 		for _, session in cx.sessions:list() do
 			if session.current then
-				local own = if folders[session.name] then `{found.root}/{session.name}` else nil
+				local own = found.dirs[session.name]
 				table.insert(items, {
 					label = t("chats.title"),
 					detail = t("chats.hint", { name = session.name }),
@@ -197,7 +201,7 @@ local function projects(cx)
 					group = t("projects.yours"),
 					icon = "folder",
 					run = function(cx)
-						cx.sessions:create({ name = name, cwd = `{found.root}/{name}` })
+						cx.sessions:create({ name = name, cwd = found.dirs[name] })
 					end,
 				})
 			end
@@ -256,20 +260,41 @@ tern.chrome.widget("carly", {
 
 -- Memory. Each open chat keeps a few hundred MB, so one left alone for a while sleeps:
 -- its program stops, what it says stays on screen, and typing in it wakes it.
-local IDLE_MINUTES = 30
+local IDLE_MINUTES = 60
+-- "Free up memory" is asked for, so it waits less, but spares the chats just used.
+local FREE_MINUTES = 5
 local low = false
 
 local function sleeps(): boolean
 	return tern.kv.get("sleep_chats") ~= false
 end
 
+-- When each chat was last on screen. Tern counts a chat's quiet time from its last output,
+-- so without this one read for an hour would sleep as soon as it's left.
+local seen = {}
+
+local function mark_seen(cx)
+	local focused = cx.session:focused()
+	local here = focused and cx.session:tab_of(focused)
+	for _, agent in cx.agents:list() do
+		if agent.focused or (here and agent.tab == here) then
+			seen[agent.pane] = tern.now()
+		end
+	end
+end
+tern.on("focus", function(_ev, cx)
+	mark_seen(cx)
+end)
+
 -- Offers the host half every idle chat that isn't on screen; it checks the rest.
 local function sleep_chats(cx, minutes: number, done)
 	local focused = cx.session:focused()
 	local here = focused and cx.session:tab_of(focused)
 	local idle = {}
+	local before = tern.now() - minutes * 60000
 	for _, agent in cx.agents:list() do
-		if agent.state == "idle" and not agent.focused and agent.tab ~= here and agent.pid then
+		local rested = (seen[agent.pane] or 0) <= before
+		if agent.state == "idle" and rested and not agent.focused and agent.tab ~= here and agent.pid then
 			table.insert(idle, { pane = agent.pane, pid = agent.pid })
 		end
 	end
@@ -291,6 +316,7 @@ end
 
 local ticks = 0
 local function tick(cx)
+	mark_seen(cx)
 	if not tern.kv.get("technical") then
 		check_memory(cx)
 		if ticks % 5 == 0 and sleeps() then
@@ -320,7 +346,7 @@ tern.command({
 	description = t("memory.free_hint"),
 	icon = "moon",
 	run = function(cx)
-		sleep_chats(cx, 1, function(answer, cx)
+		sleep_chats(cx, FREE_MINUTES, function(answer, cx)
 			if answer.slept == 0 then
 				cx:toast("info", t("memory.none"), t("memory.none_hint"))
 			else
@@ -396,9 +422,11 @@ end
 local scattered = { default = true, beside = true, below = true, split = true, preview = true, glimpse = true }
 
 local function decode(url: string): string
-	return (string.gsub(string.sub(url, 8), "%%(%x%x)", function(hex)
+	local path = string.gsub(string.sub(url, 8), "%%(%x%x)", function(hex)
 		return string.char(tonumber(hex, 16))
-	end))
+	end)
+	-- A Windows path comes as file:///C:/Users/….
+	return if windows then (string.gsub(string.gsub(path, "^/", ""), "/", "\\")) else path
 end
 
 -- The file a pane shows, if any. Web pages on disk open in the browser.

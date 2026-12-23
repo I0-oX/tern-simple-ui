@@ -3,6 +3,15 @@ html.lay-studio.tabs-v {
 	aside#sidebar:has(> .tn-vt-find) > nav.tn-vt.turn {
 		margin-top: 152px;
 	}
+	/* Project names read as headings: as large as the chats under them, and darker. */
+	#sidebar .nav-head {
+		color: var(--t1);
+	}
+	#sidebar .nav-head > .lbl {
+		font-size: 1.167em;
+		font-weight: 600;
+		line-height: 1.35;
+	}
 	nav#tabbar > .tb-in:has(> .tb-files) {
 		overflow: visible;
 	}
