@@ -4,6 +4,7 @@ search = "Search"
 files = "Files"
 settings = "Settings"
 notifications = "Notifications"
+hide = "Show or hide the sidebar"
 
 [projects]
 title = "Projects"
@@ -37,6 +38,18 @@ tabs = "Agents|Files & Editor|Terminal|Command views|Databases|Disassembler|Note
 
 [carly]
 tooltip = "Ask Carly"
+
+[actions]
+button = "Actions"
+model = "Change the model"
+omfg = "It did something wrong: never again"
+branch = "Go back to an earlier message"
+compact = "Sum up the chat if it is slow or forgets things"
+copy = "Copy a part of the chat"
+export = "Save the chat as a web page"
+rename = "Rename the chat"
+usage = "See how much you have used"
+btw = "Ask something aside, without mixing it into the chat"
 
 [chats]
 working = "Working…"
@@ -86,12 +99,6 @@ save_key = "save"
 saved = "Rule saved"
 saved_hint = "New chats will follow it"
 on_its_own = "{where} · steps in when needed"
-how = "How do you want to make the rule?"
-write = "I'll write it"
-learn = "Let the assistant write it"
-learn_hint = "from something it did wrong in this chat"
-learn_key = "make rule"
-wrong = "What did it do wrong? For example: it uses long words"
 change = "Change"
 move = "Change where it applies"
 remove = "Remove the rule"

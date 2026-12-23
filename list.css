@@ -58,3 +58,7 @@ html.lay-studio.tabs-v body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #
 	top: auto;
 	bottom: 88px;
 }
+/* The sidebar that comes out ends over the bar at the foot. */
+html.lay-studio.tabs-v.tabs-auto body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
+	bottom: 114px;
+}

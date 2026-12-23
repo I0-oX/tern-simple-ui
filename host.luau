@@ -562,6 +562,28 @@ function ops.spend_reset(data, ev)
 	return nil
 end
 
+-- Copies chat.ts to omp's extensions, with its words in the user's language. New chats load it.
+function ops.chat_half()
+	local agent = join(home, ".omp", "agent")
+	if not fs.exists(agent) then
+		return {}
+	end
+	local commands = {}
+	for _, name in { "model", "omfg", "branch", "compact", "copy", "export", "rename", "usage", "btw" } do
+		table.insert(commands, { name, tern.i18n.t(`actions.{name}`) })
+	end
+	local words = tern.json.encode(tern.json.encode({ button = tern.i18n.t("actions.button"), commands = commands }))
+	local source = fs.read(join(tern.plugin.dir, "chat.ts"))
+	local from, to = string.find(source, '"WORDS"', 1, true)
+	source = string.sub(source, 1, from - 1) .. words .. string.sub(source, to + 1)
+	local path = join(agent, "extensions", "simple-ui.ts")
+	if not fs.exists(path) or fs.read(path) ~= source then
+		fs.mkdir(join(agent, "extensions"))
+		fs.write(path, source)
+	end
+	return {}
+end
+
 tern.on("message", function(ev, _cx)
 	return ops[ev.data.op](ev.data, ev)
 end)

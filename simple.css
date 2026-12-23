@@ -1,7 +1,7 @@
 /* Studio layout with side tabs: New chat, Files and Projects become named rows above the tabs. */
 html.lay-studio.tabs-v {
 	aside#sidebar:has(> .tn-vt-find) > nav.tn-vt {
-		margin-top: calc(224px + var(--simple-more, 0px));
+		margin-top: calc(188px + var(--simple-more, 0px));
 	}
 	/* A row more, for the memory button. */
 	&:has(#widgetbar .wg[data-widget='simple-ui/memory']:not(.blank)) { --simple-more: 36px; }
@@ -27,7 +27,7 @@ html.lay-studio.tabs-v {
 		margin: 0;
 	}
 	nav#tabbar > .tb-in:has(> .tb-files) > .tb-add { top: 42px; }
-	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files { top: 150px; }
+	nav#tabbar > .tb-in:has(> .tb-files) > .tb-files { top: 114px; }
 
 	/* Tern keeps room here for a Mac's window buttons, which a window drawing its own has at the right. */
 	&.csd:not(.csd-tl) nav#tabbar .tn-peers {
@@ -42,24 +42,49 @@ html.lay-studio.tabs-v {
 	}
 
 	/* New chat, Projects and Carly are the plugin's widgets, lifted out of the bar into the sidebar. */
-	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg:is([data-widget='simple-ui/new-chat'], [data-widget='simple-ui/projects'], [data-widget='simple-ui/carly'], [data-widget='simple-ui/memory'], [data-widget='simple-ui/search'], [data-widget='simple-ui/chats'], [data-widget='simple-ui/see-all']) {
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg:is([data-widget='simple-ui/new-chat'], [data-widget='simple-ui/projects'], [data-widget='simple-ui/carly'], [data-widget='simple-ui/memory'], [data-widget='simple-ui/search'], [data-widget='simple-ui/chats'], [data-widget='simple-ui/see-all'], [data-widget='simple-ui/hide']) {
 		position: fixed;
-		left: 10px;
-		top: 114px;
+		left: calc(10px + var(--simple-tucked, 0px));
+		top: 78px;
 		width: 216px;
 		height: 34px;
 		margin: 0;
 		z-index: 20;
+		/* As Tern slides the sidebar. */
+		transition: left 0.14s var(--out);
 	}
-	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/carly'] { top: 186px; }
+	/* A hidden sidebar waits past the window's edge, and comes out while the pointer rests there. */
+	&.tabs-auto:not(.tn-vt-out) { --simple-tucked: -228px; }
+	/* Two icons beside the picture. The one that hides the sidebar stays to bring it back. */
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg:is([data-widget='simple-ui/search'], [data-widget='simple-ui/hide']) {
+		left: calc(166px + var(--simple-tucked, 0px));
+		top: 5px;
+		width: 28px;
+		height: 28px;
+		padding: 0;
+		justify-content: center;
+		/* The name takes no room, and the space before it would push the icon aside. */
+		gap: 0;
+		color: var(--t2);
+		font-size: 0;
+		& .wg-ico,
+		& .wg-ico svg {
+			width: 15px;
+			height: 15px;
+		}
+	}
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/hide'] { left: 198px; }
+	&.tabs-auto:not(.tn-vt-out) body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/hide'] { left: 8px; }
+	/* On a Mac the window's own buttons are there. */
+	&.tabs-auto:not(.tn-vt-out):is(.csd-tl, .tl-sys) body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/hide'] { left: 84px; }
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/carly'] { top: 150px; }
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/new-chat'] { top: 42px; }
-	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/search'] { top: 78px; }
 	/* Only while memory runs low: otherwise it is blank, which Tern shows as its name. The chats below make room for it. */
 	#widgetbar .wg:is([data-widget='simple-ui/memory'], [data-widget^='simple-ui/usage-']).blank { display: none !important; }
-	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/memory'] { top: 222px; }
+	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/memory'] { top: 186px; }
 	/* The heading over the chats, with how to show them at its right. */
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/chats'] {
-		top: calc(236px + var(--simple-more, 0px));
+		top: calc(200px + var(--simple-more, 0px));
 		height: 28px;
 		color: var(--t3);
 		font-weight: 500;
@@ -92,6 +117,7 @@ html.lay-studio.tabs-v {
 	#widgetbar .wg[data-widget='simple-ui/memory'],
 	#widgetbar .wg[data-widget='simple-ui/new-chat'],
 	#widgetbar .wg[data-widget='simple-ui/search'],
+	#widgetbar .wg[data-widget='simple-ui/hide'],
 	#widgetbar .wg[data-widget='simple-ui/chats'],
 	#widgetbar .wg[data-widget='simple-ui/see-all'],
 	aside#sidebar .tn-vt-find > .tn-vt-gear,
@@ -158,6 +184,29 @@ aside#sidebar .nav-row > .meta.keys {
 		}
 	}
 }
+/* Actions, from chat.ts, sits in the message box beside its send button. omp draws it under the
+   box, so it is lifted there, and is gone while a question takes the box's place. */
+.sf-dock [data-role='simple-ui.place'] {
+	position: relative;
+	z-index: 3;
+	justify-content: flex-end;
+	height: 0;
+	padding-right: 44px;
+	overflow: visible;
+	pointer-events: none;
+}
+.sf-dock [data-role='simple-ui.actions'] {
+	position: relative;
+	top: -40px;
+	flex: none;
+	height: 28px;
+	padding: 0 10px;
+	border-radius: 14px;
+	color: var(--t2);
+	pointer-events: auto;
+	&:hover { background: var(--fill-2); color: var(--t1); }
+}
+.sf-dock:has(.sf-list) [data-role='simple-ui.place'] { display: none; }
 /* No line over the pane in use: the cursor says where one types. */
 .tn-stage > .tn-pane .tn-focus {
 	display: none !important;

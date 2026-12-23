@@ -8,6 +8,7 @@ search = "Buscar"
 files = "Archivos"
 settings = "Ajustes"
 notifications = "Notificaciones"
+hide = "Mostrar u ocultar la barra lateral"
 
 [projects]
 title = "Proyectos"
@@ -41,6 +42,18 @@ tabs = "Agentes|Archivos y editor|Terminal|Lentes|Bases de datos|Disassembler|Cu
 
 [carly]
 tooltip = "Pregunta a Carly"
+
+[actions]
+button = "Acciones"
+model = "Cambiar de modelo"
+omfg = "Ha hecho algo mal: que no lo repita"
+branch = "Volver a un mensaje anterior"
+compact = "Resumir el chat si va lento u olvida cosas"
+copy = "Copiar una parte del chat"
+export = "Guardar el chat como página web"
+rename = "Cambiar el nombre del chat"
+usage = "Ver cuánto has gastado"
+btw = "Preguntar algo aparte, sin mezclarlo con el chat"
 
 [chats]
 working = "Trabajando…"
@@ -90,12 +103,6 @@ save_key = "guardar"
 saved = "Regla guardada"
 saved_hint = "La seguirán los chats nuevos"
 on_its_own = "{where} · salta sola cuando hace falta"
-how = "¿Cómo quieres crear la regla?"
-write = "Escribirla yo"
-learn = "Que la escriba el asistente"
-learn_hint = "a partir de algo que ha hecho mal en este chat"
-learn_key = "crear regla"
-wrong = "¿Qué ha hecho mal? Por ejemplo: usa palabras en inglés"
 change = "Cambiar"
 move = "Cambiar dónde vale"
 remove = "Quitar la regla"

@@ -106,6 +106,28 @@ end
 type Chat = { path: string, cwd: string }
 type Project = { id: number, name: string, dirs: { string }, chats: { Chat }? }
 
+-- What is emptied on its own is no project's folder, unless it has no other.
+local temporary = tern.getenv(if windows then "TEMP" else "TMPDIR") or "/tmp"
+
+local function lasting(dirs: { string }, another: string?): { string }
+	local all, kept = {}, {}
+	local function add(dir: string)
+		table.insert(all, dir)
+		if dir ~= temporary and dir ~= "/tmp" then
+			table.insert(kept, dir)
+		end
+	end
+	if another then
+		add(another)
+	end
+	for _, dir in dirs do
+		if dir ~= another then
+			add(dir)
+		end
+	end
+	return if #kept > 0 then kept else all
+end
+
 -- Tern forgets a project once its last chat closes. The ones seen open are kept, with the
 -- folders their chats run in and the chats they had, so that they can be opened again. Those on
 -- another machine are left out: they stay there, and show again once Tern reaches it.
@@ -164,6 +186,12 @@ local function remember(cx): { Project }
 				chats[project] = chats[project] or {}
 				table.insert(chats[project], { path = agent.omp_session_file, cwd = agent.cwd })
 			end
+		end
+	end
+	for _, project in kept do
+		local dirs = lasting(project.dirs)
+		if #dirs ~= #project.dirs then
+			project.dirs, changed = dirs, true
 		end
 	end
 	for project, now in chats do
@@ -474,6 +502,39 @@ function page_acts.chat(cx, path: string, cwd: string, project: string)
 	end
 end
 
+-- The chat in use, or the one beside the file in use.
+local function chat_here(cx)
+	local focused = cx.session:focused()
+	local here = focused and cx.session:tab_of(focused)
+	local beside = nil
+	for _, agent in cx.agents:list() do
+		if agent.state ~= "exited" then
+			if agent.pane == focused then
+				return agent
+			elseif here and chat_tab(cx, agent.pane) == here then
+				beside = agent
+			end
+		end
+	end
+	return beside
+end
+
+-- Opens an empty chat in `dir` or, without one, in the folder of the chat in use. Tern's own
+-- command can't be told where, and picks another folder when that chat sleeps.
+local function new_chat(cx, dir: string?)
+	if not dir then
+		local chat, session = chat_here(cx), cx.sessions:current()
+		local dirs = {}
+		for _, project in remember(cx) do
+			if project.id == session.id then
+				dirs = project.dirs
+			end
+		end
+		dir = lasting(dirs, chat and chat.cwd)[1]
+	end
+	cx.layout:new_tab({ cwd = dir, command = "omp" })
+end
+
 function page_acts.new(cx, project: string, dir: string)
 	close_page(cx)
 	local session = open_session(cx, project)
@@ -481,7 +542,7 @@ function page_acts.new(cx, project: string, dir: string)
 		if session then
 			cx.sessions:switch(session.id)
 		end
-		cx:command("new_agent_block")
+		new_chat(cx, if dir ~= "" then dir else nil)
 	else
 		cx.sessions:create({ name = project, cwd = dir })
 	end
@@ -599,55 +660,11 @@ local function write_rule(cx, dir: string, found)
 		end)
 end
 
--- The chat under the page, when it is this project's and something was said in it. omp's /omfg
--- makes a rule from what went wrong in a chat, so it needs one.
-local function chat_to_learn_from(cx, dir: string): number?
-	local over = page_over(cx)
-	for _, agent in cx.agents:list() do
-		if over and agent.pane == over.chat and agent.cwd == dir and agent.state == "idle" and agent.last_message then
-			return agent.pane
-		end
-	end
-	return nil
-end
-
-local function learn_rule(cx, chat: number)
-	cx:prompt({ placeholder = t("rules.wrong"), icon = "message", action = t("rules.learn_key") }):next(function(typed, _err, cx)
-		local wrong = typed and string.match(typed, "^%s*(.-)%s*$")
-		if cx and wrong and wrong ~= "" then
-			close_page(cx)
-			cx.layout:focus(chat)
-			cx.agents:ask(chat, `/omfg {wrong}`)
-		end
-	end)
-end
-
 function page_acts.rule(cx, dir: string, path: string?)
 	ask(cx, { op = "rule", dir = dir, path = path }, function(found, cx)
 		local rule = found.rule
 		if not rule then
-			local chat = chat_to_learn_from(cx, dir)
-			if not chat then
-				write_rule(cx, dir, found)
-				return
-			end
-			pick(cx, t("rules.how"), "pencil", {
-				{
-					label = t("rules.write"),
-					icon = "pencil",
-					run = function(cx)
-						write_rule(cx, dir, found)
-					end,
-				},
-				{
-					label = t("rules.learn"),
-					detail = t("rules.learn_hint"),
-					icon = "message",
-					run = function(cx)
-						learn_rule(cx, chat)
-					end,
-				},
-			}, t("closing.key"))
+			write_rule(cx, dir, found)
 			return
 		end
 		pick(cx, rule.title, "pencil", {
@@ -718,7 +735,7 @@ tern.command({
 	title = t("sidebar.new_chat"),
 	icon = "plus",
 	run = function(cx)
-		cx:command("new_agent_block")
+		new_chat(cx)
 	end,
 })
 
@@ -738,6 +755,14 @@ tern.chrome.widget("search", {
 	icon = "search",
 	render = function(_pane)
 		return { text = t("sidebar.search"), title = t("chats.find"), command = "plugin.simple-ui.find_chat" }
+	end,
+})
+
+tern.chrome.widget("hide", {
+	name = t("sidebar.hide"),
+	icon = "sidebar",
+	render = function(_pane)
+		return { text = t("sidebar.hide"), title = t("sidebar.hide"), command = "toggle_sidebar" }
 	end,
 })
 
@@ -1232,6 +1257,29 @@ tern.command({
 	run = choose_sleeping,
 })
 
+-- chat.ts puts Actions in the chats. It is kept as new as the plugin where the simple view is used.
+local function write_chat_half(cx)
+	ask(cx, { op = "chat_half" }, function() end)
+end
+
+tern.timer(0, function(cx)
+	local widgets, placed = cx.settings:get("widgets"), {}
+	for i, widget in widgets do
+		placed[widget.id] = i
+	end
+	local at = placed["simple-ui/new-chat"]
+	if not at then
+		return
+	end
+	write_chat_half(cx)
+	-- The button to hide the sidebar came later. Who has the others gets it once.
+	if not tern.kv.get("given_buttons") and not placed["simple-ui/hide"] then
+		table.insert(widgets, at, { id = "simple-ui/hide" })
+		cx.settings:set_many({ widgets = widgets })
+	end
+	tern.kv.set("given_buttons", 1)
+end)
+
 tern.command({
 	id = "simple_view",
 	title = t("view.title"),
@@ -1248,7 +1296,8 @@ tern.command({
 			end
 			placed[widget.id] = true
 		end
-		for _, id in { "memory", "see-all", "chats", "carly", "projects", "search", "new-chat" } do
+		write_chat_half(cx)
+		for _, id in { "memory", "see-all", "chats", "carly", "projects", "new-chat", "search", "hide" } do
 			id = `simple-ui/{id}`
 			if not placed[id] then
 				table.insert(widgets, 1, { id = id })

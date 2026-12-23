@@ -6,9 +6,10 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 
 ## What changes
 
-- **A sidebar with names:** New chat, Search, Projects, Files, Carly, Settings and Notifications.
+- **A sidebar with names:** New chat, Projects, Files, Carly, Settings and Notifications, with two icons at the top to search and to hide it. Hidden, it comes out when the pointer rests on the window's edge.
 - **Your chats in one list:** those of every project, each with its project's name under it, the last used first, in a list that scrolls, with **See all** under it. The button beside **Chats** groups them by project instead, where the last 3 projects you used stay open.
-- **A page of projects:** a card for each, with a search. Inside, its chats, its instructions, its rules and its files. A rule is written once, for that project, for every project in the same folder or for all chats, and can step in when the assistant writes certain words. You can also say what went wrong in a chat and let the assistant write the rule (omp's `/omfg`). New ones are folders in `Documents/Projects`.
+- **Actions in the message box:** a button beside Send opens omp's list of `/` commands with the most useful first and in plain words: change the model, tell it what it did wrong so that it writes itself a rule and never does it again (`/omfg`), go back to an earlier message, sum up a long chat and others. Typing `/` opens it too, and it can be searched by what each does. This part is an omp extension that the plugin keeps in `~/.omp/agent/extensions/simple-ui.ts`; delete that file if you remove the plugin. Chats already open get it when opened again.
+- **A page of projects:** a card for each, with a search. Inside, its chats, its instructions, its rules and its files. A rule is written once, for that project, for every project in the same folder or for all chats, and can step in when the assistant writes certain words. Those made with `/omfg` are there too. New ones are folders in `Documents/Projects`.
 - **Closed projects come back:** reopen one with the chats it had, open one of them or start another. Every folder with chats is there, however long ago you closed them.
 - **A real file browser:** Files opens Tern's own, with icons, columns, previews and back and forward, beside the chat. Pressing it again closes it.
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file. The × at the end closes them all at once.
