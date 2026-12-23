@@ -94,16 +94,27 @@ local function open_instructions(cx, name)
 	end)
 end
 
-type Project = { id: number, name: string, dirs: { string } }
+type Chat = { path: string, cwd: string }
+type Project = { id: number, name: string, dirs: { string }, chats: { Chat }? }
 
 -- Tern forgets a project once its last chat closes. The ones seen open are kept, with the
--- folders their chats run in, so that they can be opened again.
+-- folders their chats run in and the chats they had, so that they can be opened again. Those on
+-- another machine are left out: they stay there, and show again once Tern reaches it.
 local function remember(cx): { Project }
 	local kept: { Project } = tern.kv.get("opened") or {}
 	local open, changed = {}, false
-	local sessions = cx.sessions:list()
-	for _, session in sessions do
-		open[session.id] = true
+	local here = nil
+	for _, host in cx.hosts:list() do
+		if host.kind == "local" then
+			here = host.id
+		end
+	end
+	local sessions = {}
+	for _, session in cx.sessions:list() do
+		if session.host == here then
+			open[session.id] = true
+			table.insert(sessions, session)
+		end
 	end
 	local by_id = {}
 	for _, project in kept do
@@ -131,12 +142,24 @@ local function remember(cx): { Project }
 	for _, tab in cx.session:tabs() do
 		session_of[tab.id] = tab.session
 	end
+	local chats = {}
 	for _, agent in cx.agents:list() do
 		local tab = cx.session:tab_of(agent.pane)
 		local project = tab and by_id[session_of[tab]]
-		if project and agent.cwd and agent.cwd ~= "" and not table.find(project.dirs, agent.cwd) then
-			table.insert(project.dirs, agent.cwd)
-			changed = true
+		if project and agent.cwd and agent.cwd ~= "" then
+			if not table.find(project.dirs, agent.cwd) then
+				table.insert(project.dirs, agent.cwd)
+				changed = true
+			end
+			if agent.omp_session_file then
+				chats[project] = chats[project] or {}
+				table.insert(chats[project], { path = agent.omp_session_file, cwd = agent.cwd })
+			end
+		end
+	end
+	for project, now in chats do
+		if tern.json.encode(now) ~= tern.json.encode(project.chats or {}) then
+			project.chats, changed = now, true
 		end
 	end
 	if changed then
@@ -316,7 +339,8 @@ local function past_chats(cx, dirs: { string }?)
 	end)
 end
 
-local function open_closed(cx, name: string, dirs: { string }, forgettable: boolean)
+-- `had` are the chats the project had open; those that still exist come back together.
+local function open_closed(cx, name: string, dirs: { string }, had: { Chat }, forgettable: boolean)
 	ask(cx, { op = "chats", dirs = dirs }, function(found, cx)
 		local function start_new(cx)
 			cx.sessions:create({ name = name, cwd = dirs[1] })
@@ -329,6 +353,29 @@ local function open_closed(cx, name: string, dirs: { string }, forgettable: bool
 			resume_in_new(cx, name, chat)
 		end)
 		table.insert(items, 1, { label = t("sidebar.new_chat"), icon = "plus", run = start_new })
+		local exists = {}
+		for _, chat in found.chats do
+			exists[chat.path] = true
+		end
+		local back = {}
+		for _, chat in had do
+			if exists[chat.path] then
+				table.insert(back, chat)
+			end
+		end
+		if #back > 0 then
+			table.insert(items, 1, {
+				label = t("projects.as_it_was"),
+				detail = t("projects.chats", { count = #back }),
+				icon = "folder",
+				run = function(cx)
+					resume_in_new(cx, name, back[1])
+					for i = 2, #back do
+						resume(cx, back[i])
+					end
+				end,
+			})
+		end
 		if forgettable then
 			table.insert(items, {
 				label = t("projects.forget"),
@@ -340,6 +387,63 @@ local function open_closed(cx, name: string, dirs: { string }, forgettable: bool
 			})
 		end
 		pick(cx, t("projects.closed_find", { name = name }), "folder", items)
+	end)
+end
+
+-- The closed projects: the ones seen open, then every other folder with chats, for those closed
+-- before this plugin kept them.
+local function reopen(cx)
+	local kept = remember(cx)
+	ask(cx, { op = "list", dirs = {} }, function(projects, cx)
+		ask(cx, { op = "chats" }, function(found, cx)
+			local open, taken = {}, {}
+			for _, session in cx.sessions:list() do
+				open[session.name] = true
+			end
+			local folders, order = {}, {}
+			for _, chat in found.chats do
+				if not folders[chat.cwd] then
+					folders[chat.cwd] = { count = 0, at = chat.at }
+					table.insert(order, chat.cwd)
+				end
+				folders[chat.cwd].count += 1
+			end
+			local items = {}
+			local function add(name: string, detail: string, group: string, dirs, had, forgettable)
+				table.insert(items, {
+					label = name,
+					detail = detail,
+					group = group,
+					icon = "folder",
+					run = function(cx)
+						open_closed(cx, name, dirs, had, forgettable)
+					end,
+				})
+			end
+			for _, project in kept do
+				local own = projects.dirs[project.name]
+				local dirs, count = project_dirs(kept, project.name, own), 0
+				for _, dir in dirs do
+					taken[dir] = true
+					count += if folders[dir] then folders[dir].count else 0
+				end
+				if not open[project.name] and count > 0 then
+					add(project.name, t("projects.chats", { count = count }), t("projects.closed_group"), dirs, project.chats or {}, not own)
+				end
+			end
+			for _, dir in order do
+				if not taken[dir] and dir ~= home then
+					local name = string.match(dir, "([^/\\]+)[/\\]*$") or dir
+					local detail = `{t("projects.chats", { count = folders[dir].count })} · {tern.i18n.ago(folders[dir].at, { form = "prose", now = found.now })}`
+					add(name, detail, t("projects.folders_group"), { dir }, {}, false)
+				end
+			end
+			if #items == 0 then
+				cx:toast("info", t("projects.none_closed"))
+			else
+				pick(cx, t("projects.reopen_find"), "folder", items)
+			end
+		end)
 	end)
 end
 
@@ -378,6 +482,12 @@ local function projects(cx)
 					icon = "message",
 					run = past_chats,
 				})
+				table.insert(items, {
+					label = t("projects.reopen"),
+					detail = t("projects.reopen_hint"),
+					icon = "folder",
+					run = reopen,
+				})
 			end
 			if session.current and folders[session.name] then
 				table.insert(items, {
@@ -402,13 +512,18 @@ local function projects(cx)
 			})
 		end
 		local function add_closed(name: string, own: string?)
+			local had = {}
+			for _, project in kept do
+				if project.name == name then
+					had = project.chats or {}
+				end
+			end
 			table.insert(rows, {
 				label = name,
-				detail = t("projects.closed"),
-				group = t("projects.yours"),
+				group = t("projects.closed_group"),
 				icon = "folder",
 				run = function(cx)
-					open_closed(cx, name, project_dirs(kept, name, own), not own)
+					open_closed(cx, name, project_dirs(kept, name, own), had, not own)
 				end,
 			})
 		end
@@ -431,6 +546,7 @@ end
 
 tern.command({ id = "projects", title = t("projects.title"), icon = "folder", run = projects })
 tern.command({ id = "new_project", title = t("projects.new"), icon = "plus", run = new_project })
+tern.command({ id = "reopen_project", title = t("projects.reopen"), description = t("projects.reopen_hint"), icon = "folder", run = reopen })
 
 tern.command({
 	id = "new_chat",
@@ -540,35 +656,90 @@ local function check_memory(cx)
 	end)
 end
 
--- Claude's limits, in place of Tern's own widget for them: a plugin can't add to that one's
--- card, and this one also shows the saved resets and spends them.
-local claude = { accounts = {} }
+-- What has been used of each provider's limits, in place of Tern's own widgets for them: a plugin
+-- can't add to their cards, and this one also shows the saved resets and spends them.
+type Limit = { id: string, label: string, window: string?, hours: number?, model: string?, used: number, at: number? }
+type Reset = { clears: { string }, at: number?, target: string? }
+type Account = { provider: string, who: string?, plan: string?, read: number, limits: { Limit }, resets: { Reset }? }
+local usage: { accounts: { Account }, busy: boolean?, read: number?, asking: string?, spending: string? } = { accounts = {} }
 
-local function read_claude(cx, fresh: boolean?)
-	if claude.busy then
+-- The names people know them by; others go by omp's id for them, "ollama-cloud" as Ollama Cloud.
+local PROVIDERS = {
+	anthropic = "Claude",
+	["openai-codex"] = "Codex",
+	openai = "OpenAI",
+	["github-copilot"] = "Copilot",
+	["google-gemini-cli"] = "Gemini",
+	["google-antigravity"] = "Antigravity",
+	["opencode-go"] = "OpenCode Go",
+	["opencode-zen"] = "OpenCode Zen",
+	openrouter = "OpenRouter",
+	xai = "Grok",
+	zai = "Z.ai",
+}
+
+local function provider_name(id: string): string
+	return PROVIDERS[id]
+		or string.gsub(string.gsub(id, "%-", " "), "%f[%a]%a", string.upper)
+end
+
+-- The providers that have limits, and the one on show: the one last chosen, else Claude.
+local function usage_providers(): ({ string }, string?)
+	local providers = {}
+	for _, account in usage.accounts do
+		if not table.find(providers, account.provider) then
+			table.insert(providers, account.provider)
+		end
+	end
+	table.sort(providers, function(a, b)
+		return provider_name(a) < provider_name(b)
+	end)
+	for _, wanted in { tern.kv.get("usage_provider") or "", "anthropic" } do
+		if table.find(providers, wanted) then
+			return providers, wanted
+		end
+	end
+	return providers, providers[1]
+end
+
+local function shown_accounts(): { Account }
+	local _, provider = usage_providers()
+	local accounts = {}
+	for _, account in usage.accounts do
+		if account.provider == provider then
+			table.insert(accounts, account)
+		end
+	end
+	return accounts
+end
+
+local register_usage
+
+local function read_usage(cx, fresh: boolean?)
+	if usage.busy then
 		return
 	end
-	claude.busy, claude.read = true, tern.now()
-	cx.hosts:send("local", { op = "claude", fresh = fresh }):next(function(answer, err, cx)
-		claude.busy = false
+	usage.busy, usage.read = true, tern.now()
+	cx.hosts:send("local", { op = "usage", fresh = fresh }):next(function(answer, err, cx)
+		usage.busy = false
 		local problem = err or answer.error
 		if not problem then
-			claude.accounts = answer.accounts
-			tern.chrome.refresh()
+			usage.accounts = answer.accounts
+			register_usage()
 			return
 		end
 		-- Tried again on the next tick, as when Tern has just started.
-		claude.read = nil
+		usage.read = nil
 		if fresh and cx then
-			cx:toast("error", "Claude", problem)
+			cx:toast("error", t("usage.title"), problem)
 		end
 		tern.chrome.refresh()
 	end)
 end
 
-local function claude_placed(cx): boolean
+local function usage_placed(cx): boolean
 	for _, widget in cx.settings:get("widgets") do
-		if widget.id == "simple-ui/claude" then
+		if widget.id == "simple-ui/usage" then
 			return true
 		end
 	end
@@ -579,51 +750,53 @@ end
 local function moment(at: number): string
 	local date = os.date("*t", at)
 	local time = string.format("%d:%02d", date.hour, date.min)
-	for day, key in { [0] = "claude.today", [1] = "claude.tomorrow" } do
+	for day, key in { [0] = "usage.today", [1] = "usage.tomorrow" } do
 		local then_ = os.date("*t", os.time() + day * 86400)
 		if then_.year == date.year and then_.yday == date.yday then
 			return t(key, { time = time })
 		end
 	end
-	return t("claude.date", {
-		weekday = string.split(t("claude.weekdays"), " ")[date.wday],
+	return t("usage.date", {
+		weekday = string.split(t("usage.weekdays"), " ")[date.wday],
 		day = date.day,
-		month = string.split(t("claude.months"), " ")[date.month],
+		month = string.split(t("usage.months"), " ")[date.month],
 		time = time,
 	})
 end
 
--- "anthropic:7d:fable" reads "7d Fable"; other names are omp's own.
-local function limit_name(id: string): string?
-	local window, model = string.match(id, "^anthropic:(%d+%a):?(%a*)$")
-	return window and (if model == "" then window else `{window} {string.upper(string.sub(model, 1, 1))}{string.sub(model, 2)}`)
+-- "7d Fable", for the bar. One without a window goes by omp's own name for it.
+local function limit_name(limit: Limit): string
+	if not limit.window then
+		return limit.label
+	end
+	return if limit.model then `{limit.window} {limit.model}` else limit.window
 end
 
 -- The same limit in full, for the card: "7-day Fable limit".
-local function limit_title(id: string): string
-	local count, unit, model = string.match(id, "^anthropic:(%d+)([hd]):?(%a*)$")
-	if not count then
-		return limit_name(id) or id
+local function limit_title(limit: Limit): string
+	local hours = limit.hours
+	if not hours then
+		return limit.label
 	end
-	local window = t(if unit == "h" then "claude.hours" else "claude.days", { count = tonumber(count) })
-	if model == "" then
-		return t("claude.limit", { window = window })
-	end
-	return t("claude.limit_model", { window = window, model = string.upper(string.sub(model, 1, 1)) .. string.sub(model, 2) })
+	local window = if hours % 24 == 0 then t("usage.days", { count = hours // 24 }) else t("usage.hours", { count = hours })
+	return if limit.model then t("usage.limit_model", { window = window, model = limit.model }) else t("usage.limit", { window = window })
 end
 
 -- What a reset does to the limits on the card; it may also clear some that aren't shown there.
-local function clears_text(account, reset): string
+local function clears_text(account: Account, reset: Reset): string
+	if #reset.clears == 0 then
+		return t("usage.clears_some")
+	end
 	local cleared = {}
 	for _, limit in account.limits do
 		if table.find(reset.clears, limit.id) then
-			table.insert(cleared, limit_title(limit.id))
+			table.insert(cleared, limit_title(limit))
 		end
 	end
 	if #cleared == #account.limits then
-		return t("claude.clears_all")
+		return t("usage.clears_all")
 	end
-	return t("claude.clears", { limits = tern.i18n.list(cleared) })
+	return t("usage.clears", { limits = tern.i18n.list(cleared) })
 end
 
 -- "3d15h", as Tern writes what is left of a limit's window.
@@ -637,122 +810,157 @@ local function left(at: number): string
 end
 
 -- The rows' ids are what simple.css lays them out by, as Tern's own card is.
-local function claude_card()
+local function usage_card()
 	local card = {}
-	for i, account in claude.accounts do
+	local providers, shown = usage_providers()
+	for i, account in shown_accounts() do
+		local who = {}
+		table.insert(who, account.who)
+		table.insert(who, account.plan)
 		table.insert(card, {
 			id = `who-{i}`,
 			heading = i > 1,
-			text = if account.plan then `{account.email} · {account.plan}` else account.email,
+			text = if #who > 0 then table.concat(who, " · ") else provider_name(account.provider),
 		})
 		table.insert(card, {
 			id = `read-{i}`,
-			text = if claude.busy
-				then t("claude.reading")
-				else t("claude.read", { ago = tern.i18n.ago(account.read, { form = "prose", now = os.time() }) }),
-			actions = { { id = "refresh", label = t("claude.refresh") } },
+			text = if usage.busy
+				then t("usage.reading")
+				else t("usage.read", { ago = tern.i18n.ago(account.read, { form = "prose", now = os.time() }) }),
+			actions = { { id = "refresh", label = t("usage.refresh") } },
 		})
-		table.insert(card, { heading = true, text = t("claude.limits") })
+		table.insert(card, { heading = true, text = t("usage.limits") })
+		if i == 1 and #providers > 1 then
+			local tabs = {}
+			-- A card's row holds six at most.
+			for n = 1, math.min(#providers, 6) do
+				table.insert(tabs, { id = providers[n], label = provider_name(providers[n]), selected = providers[n] == shown })
+			end
+			table.insert(card, { id = "provider", tabs = true, actions = tabs })
+		end
 		for n, limit in account.limits do
 			table.insert(card, {
 				id = `limit-{i}-{n}`,
-				label = limit_title(limit.id),
-				text = t("claude.used", { percent = tern.i18n.number(limit.used, { percent = true }) }),
+				label = limit_title(limit),
+				text = t("usage.used", { percent = tern.i18n.number(limit.used, { percent = true }) }),
 				meter = limit.used,
 				tone = if limit.used >= 0.9 then "error" elseif limit.used >= 0.75 then "warn" else nil,
 			})
 			if limit.used == 0 then
-				table.insert(card, { id = `renews-{i}-{n}`, text = t("claude.unused") })
+				table.insert(card, { id = `renews-{i}-{n}`, text = t("usage.unused") })
 			elseif limit.at then
-				table.insert(card, { id = `renews-{i}-{n}`, text = t("claude.renews", { moment = moment(limit.at), left = left(limit.at) }) })
+				table.insert(card, { id = `renews-{i}-{n}`, text = t("usage.renews", { moment = moment(limit.at), left = left(limit.at) }) })
 			end
 		end
-		table.insert(card, { heading = true, text = t("claude.resets"), label = tostring(#account.resets) })
-		for n, reset in account.resets do
+		-- Nothing about resets for a provider that has none to give.
+		local resets = account.resets
+		if not resets then
+			continue
+		end
+		table.insert(card, { heading = true, text = t("usage.resets"), label = tostring(#resets) })
+		for n, reset in resets do
 			local id = `reset-{i}-{n}`
-			local asking = reset.target and claude.asking == reset.target
-			local spending = reset.target and claude.spending == reset.target
+			local asking = reset.target and usage.asking == reset.target
+			local spending = reset.target and usage.spending == reset.target
 			local actions = nil
 			if asking then
-				actions = { { id = "yes", label = t("claude.yes") }, { id = "no", label = t("claude.no") } }
-			elseif reset.target and not claude.spending then
-				actions = { { id = "use", label = t("claude.use") } }
+				actions = { { id = "yes", label = t("usage.yes") }, { id = "no", label = t("usage.no") } }
+			elseif reset.target and not usage.spending then
+				actions = { { id = "use", label = t("usage.use") } }
 			end
 			table.insert(card, {
 				id = id,
 				text = if spending
-					then t("claude.spending")
-					elseif asking then t("claude.sure")
+					then t("usage.spending")
+					elseif asking then t("usage.sure")
 					else clears_text(account, reset),
 				actions = actions,
 			})
 			if reset.at then
-				table.insert(card, { id = `expires-{i}-{n}`, text = t("claude.expires", { moment = moment(reset.at) }) })
+				table.insert(card, { id = `expires-{i}-{n}`, text = t("usage.expires", { moment = moment(reset.at) }) })
 			end
 		end
-		if #account.resets == 0 then
-			table.insert(card, { id = `expires-{i}-0`, text = t("claude.no_resets") })
+		if #resets == 0 then
+			table.insert(card, { id = `expires-{i}-0`, text = t("usage.no_resets") })
 		end
 	end
 	return card
 end
 
-tern.chrome.widget("claude", {
-	name = "Claude",
-	description = t("claude.description"),
-	icon = "provider-anthropic",
-	styles = { "bar", "text" },
-	render = function(_pane)
-		local account = claude.accounts[1]
-		if not account then
-			return nil
-		end
-		local parts, fullest = {}, 0
-		for _, limit in account.limits do
-			fullest = math.max(fullest, limit.used)
-			table.insert(parts, `{limit_name(limit.id) or limit.id} {tern.i18n.number(limit.used, { percent = true })}`)
-		end
-		if #account.resets > 0 then
-			table.insert(parts, t("claude.saved", { count = #account.resets }))
-		end
-		return { text = table.concat(parts, "  ·  "), value = fullest, card = claude_card() }
-	end,
-})
+local function render_usage(_pane)
+	local account = shown_accounts()[1]
+	if not account then
+		return nil
+	end
+	local parts, fullest = {}, 0
+	for _, limit in account.limits do
+		fullest = math.max(fullest, limit.used)
+		table.insert(parts, `{limit_name(limit)} {tern.i18n.number(limit.used, { percent = true })}`)
+	end
+	if account.resets and #account.resets > 0 then
+		table.insert(parts, t("usage.saved", { count = #account.resets }))
+	end
+	return { text = table.concat(parts, "  ·  "), value = fullest, card = usage_card() }
+end
+
+-- A card is headed by its widget's name and icon, which here are those of the provider on show.
+function register_usage()
+	local _, provider = usage_providers()
+	local function register(icon: string)
+		tern.chrome.widget("usage", {
+			name = if provider then provider_name(provider) else t("usage.title"),
+			description = t("usage.description"),
+			icon = icon,
+			styles = { "bar", "text" },
+			render = render_usage,
+		})
+	end
+	-- Tern has no logo for some, and refuses the name.
+	if not (provider and pcall(register, `provider:{provider}`)) then
+		register("gauge")
+	end
+	tern.chrome.refresh()
+end
+register_usage()
 
 local function spend_reset(cx, target: string)
-	claude.asking, claude.spending = nil, target
+	usage.asking, usage.spending = nil, target
 	cx.hosts:send("local", { op = "spend_reset", target = target }):next(function(answer, err, cx)
-		claude.spending = nil
+		usage.spending = nil
 		if not cx then
 			return
 		end
 		local problem = err or answer.error
 		if problem then
-			cx:toast("error", t("claude.not_spent"), problem)
+			cx:toast("error", t("usage.not_spent"), problem)
 		else
-			cx:toast("success", t("claude.spent"))
+			cx:toast("success", t("usage.spent"))
 		end
 		-- Even after an error, only a new look tells whether it was spent.
-		read_claude(cx, true)
+		read_usage(cx, true)
 	end)
 end
 
 tern.on("widget_action", function(ev, cx)
-	if ev.widget ~= "claude" then
+	if ev.widget ~= "usage" then
 		return false
 	end
-	if ev.act == "refresh" then
-		read_claude(cx, true)
+	if ev.row == "provider" then
+		tern.kv.set("usage_provider", ev.act)
+		usage.asking = nil
+		register_usage()
+	elseif ev.act == "refresh" then
+		read_usage(cx, true)
 	elseif ev.act == "no" then
-		claude.asking = nil
+		usage.asking = nil
 	else
 		local i, n = string.match(ev.row, "^reset%-(%d+)%-(%d+)")
-		local account = claude.accounts[tonumber(i)]
-		local reset = account and account.resets[tonumber(n)]
-		if reset and reset.target and not claude.spending then
+		local account = shown_accounts()[tonumber(i)]
+		local reset = account and account.resets and account.resets[tonumber(n)]
+		if reset and reset.target and not usage.spending then
 			if ev.act == "use" then
-				claude.asking = reset.target
-			elseif claude.asking == reset.target then
+				usage.asking = reset.target
+			elseif usage.asking == reset.target then
 				spend_reset(cx, reset.target)
 			end
 		end
@@ -765,9 +973,9 @@ local ticks = 0
 local function tick(cx)
 	mark_seen(cx)
 	remember(cx)
-	if claude_placed(cx) then
-		if not claude.read or tern.now() - claude.read >= 5 * 60000 then
-			read_claude(cx)
+	if usage_placed(cx) then
+		if not usage.read or tern.now() - usage.read >= 5 * 60000 then
+			read_usage(cx)
 		end
 		-- How long ago it was read, and today and tomorrow, move on.
 		tern.chrome.refresh()
@@ -844,11 +1052,14 @@ tern.command({
 	description = t("view.description"),
 	icon = "sidebar",
 	run = function(cx)
-		local widgets = cx.settings:get("widgets")
-		local placed = {}
-		for _, widget in widgets do
-			if widget.id == "usage:anthropic" then
-				widget.id, widget.style = "simple-ui/claude", nil
+		local widgets, placed = {}, {}
+		for _, widget in cx.settings:get("widgets") do
+			-- One widget shows every provider, in the place of the first of Tern's.
+			if string.sub(widget.id, 1, 6) == "usage:" then
+				widget = { id = "simple-ui/usage" }
+			end
+			if widget.id ~= "simple-ui/usage" or not placed[widget.id] then
+				table.insert(widgets, widget)
 			end
 			placed[widget.id] = true
 		end

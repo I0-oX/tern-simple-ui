@@ -382,47 +382,92 @@ function ops.idle(data, ev)
 	return nil
 end
 
--- Claude's limits and the resets saved for them, per account, as omp reports them.
-local function claude_accounts(json: string)
+local function capital(word: string?): string?
+	return word and string.upper(string.sub(word, 1, 1)) .. string.sub(word, 2)
+end
+
+local function limit_of(provider: string, limit)
+	local amount, window = limit.amount, limit.window
+	local used = amount.usedFraction or (amount.used and (amount.limit or 0) > 0 and amount.used / amount.limit)
+	if not used then
+		return nil
+	end
+	local hours = window and window.durationMs and window.durationMs / 3600000
+	local at = window and window.resetsAt
+	-- "anthropic:7d:fable" is the 7-day limit of one model.
+	local prefix = if window then `{provider}:{window.id}:` else ""
+	return {
+		id = limit.id,
+		label = limit.label,
+		window = window and string.match(window.id or "", "^%d+%a$"),
+		hours = if hours and hours >= 1 and hours % 1 == 0 then hours else nil,
+		model = if window and string.sub(limit.id, 1, #prefix) == prefix then capital(string.sub(limit.id, #prefix + 1)) else nil,
+		used = used,
+		at = at and at // 1000,
+	}
+end
+
+-- The resets an account has saved, or nil when its provider has none to give.
+local function resets_of(report)
+	local saved = report.resetCredits
+	if not saved then
+		return nil
+	end
+	local account = `{report.provider}/{report.metadata.credentialId}`
+	local resets = {}
+	for _, credit in saved.credits or {} do
+		if credit.status == "available" then
+			-- Where one is offered next, as Claude does, only that one can be spent.
+			local offered = if saved.nextCreditId then credit.id == saved.nextCreditId and credit.usable else #resets == 0
+			table.insert(resets, {
+				clears = credit.clears or {},
+				at = credit.expiresAt and unix(credit.expiresAt),
+				target = if offered then `{account}:{credit.id}` else nil,
+			})
+		end
+	end
+	-- Some say only how many there are.
+	for n = #resets + 1, saved.availableCount or 0 do
+		table.insert(resets, { clears = {}, target = if n == 1 then account else nil })
+	end
+	return resets
+end
+
+-- Each account's limits and saved resets, as omp reports them. Those without limits are left out.
+local function usage_accounts(json: string)
 	local accounts = {}
 	for _, report in tern.json.decode(json).reports do
-		local who, saved = report.metadata, report.resetCredits
-		local limits, resets = {}, {}
+		local limits = {}
 		for _, limit in report.limits do
-			if limit.window and limit.amount.usedFraction then
-				local at = limit.window.resetsAt
-				table.insert(limits, { id = limit.id, used = limit.amount.usedFraction, at = at and at // 1000 })
-			end
+			table.insert(limits, limit_of(report.provider, limit))
 		end
-		for _, credit in if saved then saved.credits or {} else {} do
-			if credit.status == "available" then
-				table.insert(resets, {
-					clears = credit.clears or {},
-					at = credit.expiresAt and unix(credit.expiresAt),
-					-- Claude spends only the one it offers next.
-					target = if credit.id == saved.nextCreditId and credit.usable
-						then `anthropic/{who.credentialId}:{credit.id}`
-						else nil,
-				})
-			end
+		if #limits > 0 then
+			local who = report.metadata or {}
+			table.insert(accounts, {
+				provider = report.provider,
+				who = who.email,
+				plan = capital(who.subscriptionPlan or who.planType),
+				read = report.fetchedAt // 1000,
+				limits = limits,
+				resets = resets_of(report),
+			})
 		end
-		table.insert(accounts, { email = who.email, plan = who.subscriptionPlan, read = report.fetchedAt // 1000, limits = limits, resets = resets })
 	end
 	return accounts
 end
 
-function ops.claude(data, ev)
+function ops.usage(data, ev)
 	local function read()
-		tern.process.run({ "omp", "usage", "--json", "--provider", "anthropic" }, { timeout_ms = 60000 }):next(function(result, err)
+		tern.process.run({ "omp", "usage", "--json" }, { timeout_ms = 60000 }):next(function(result, err)
 			if err or result.status ~= 0 then
 				ev:reply({ error = tostring(err or result.stderr) })
 			else
-				ev:reply({ accounts = claude_accounts(result.stdout) })
+				ev:reply({ accounts = usage_accounts(result.stdout) })
 			end
 		end)
 	end
 	if data.fresh then
-		tern.process.run({ "omp", "usage", "invalidate", "--provider", "anthropic" }, { timeout_ms = 60000 }):next(read)
+		tern.process.run({ "omp", "usage", "invalidate" }, { timeout_ms = 60000 }):next(read)
 	else
 		read()
 	end

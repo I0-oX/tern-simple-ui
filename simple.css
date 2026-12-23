@@ -35,7 +35,7 @@ html.lay-studio.tabs-v {
 	}
 
 	/* Resting on a widget opens its card, which here would cover the buttons under it. */
-	#widgetbar .wg-row:has(.wg[data-plugin='simple-ui']:not([data-widget='simple-ui/claude']):hover) .wgc {
+	#widgetbar .wg-row:has(.wg[data-plugin='simple-ui']:not([data-widget='simple-ui/usage']):hover) .wgc {
 		display: none;
 	}
 
@@ -52,7 +52,7 @@ html.lay-studio.tabs-v {
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/carly'] { top: 150px; }
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/new-chat'] { top: 42px; }
 	/* Only while memory runs low: otherwise it is blank, which Tern shows as its name. The chats below make room for it. */
-	#widgetbar .wg:is([data-widget='simple-ui/memory'], [data-widget='simple-ui/claude']).blank { display: none !important; }
+	#widgetbar .wg:is([data-widget='simple-ui/memory'], [data-widget='simple-ui/usage']).blank { display: none !important; }
 	body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/memory'] { top: 186px; }
 	body:has(#widgetbar .wg[data-widget='simple-ui/memory']:not(.blank)) aside#sidebar:has(> .tn-vt-find) > nav.tn-vt { margin-top: 188px; }
 	body:has(#widgetbar .wg[data-widget='simple-ui/projects']) nav#tabbar > .tb-in:has(> .tb-files) #tn-session-tab {
@@ -272,9 +272,9 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 	}
 }
 
-/* Claude's limits, laid out as Tern's own card for them: the account under the name, when it was
+/* A provider's limits, laid out as Tern's own card for them: the account under the name, when it was
    read at the top right with a button to read it again, and under each limit when it renews. */
-.wgc[data-widget='simple-ui/claude'] {
+.wgc[data-widget='simple-ui/usage'] {
 	width: 380px;
 	& .wgc-head {
 		height: 48px;
@@ -306,19 +306,23 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 		.wgc-plugin-v { text-align: right; }
 	}
 	& [data-id^='read-'] .wgc-plugin-act {
+		position: relative;
 		width: 20px;
 		padding: 0;
 		font-size: 0;
+		/* Out of the button's flow, which would squeeze it and cut its sides. */
 		&::before {
 			content: '';
-			display: block;
-			width: 14px;
-			height: 14px;
-			margin: 3px;
+			position: absolute;
+			inset: 0;
+			width: 16px;
+			height: 16px;
+			margin: auto;
 			background-color: currentColor;
-			mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='%23000'%20stroke-width='1.4'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M13.3%208A5.3%205.3%200%201%201%2011.6%204.1L13.3%205.7M13.3%202.6v3.1h-3.1'/%3E%3C/svg%3E") center / 14px 14px no-repeat;
+			mask: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23000'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M21%2012a9%209%200%201%201-9-9c2.52%200%204.93%201%206.74%202.74L21%208M21%203v5h-5'/%3E%3C/svg%3E") center / 16px 16px no-repeat;
 		}
 	}
+	& [data-id='provider'] { padding: 2px 0 8px; }
 	& [data-id^='limit-'] {
 		padding: 2px 0 3px;
 		.wgc-k {
@@ -336,7 +340,7 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 	}
 }
 /* The bar under the figures, as in Tern's: how full the fullest limit is. */
-#widgetbar .wg[data-widget='simple-ui/claude'] .wg-bar {
+#widgetbar .wg[data-widget='simple-ui/usage'] .wg-bar {
 	position: absolute;
 	left: 22px;
 	right: 5px;

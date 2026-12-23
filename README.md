@@ -8,12 +8,12 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 
 - **A sidebar with names:** New chat, Projects, Files, Carly, Settings and Notifications.
 - **Projects:** each one is a folder in `Documents/Projects` with its own chats and instructions. The last 3 you used stay open in the sidebar; the others fold on their own, unless one of their chats is working.
-- **Earlier chats:** open them again from **Projects → Earlier chats…**, or **All earlier chats…** for those of any folder. A project whose chats you closed stays in **Projects**, marked as closed: choose it to open one of its chats or start another.
+- **Earlier chats:** open them again from **Projects → Earlier chats…**, or **All earlier chats…** for those of any folder. **Reopen a closed project…** brings one back with the chats it had, or lets you open one of its chats or start another; it lists every folder with chats, however long ago you closed them.
 - **A real file browser:** Files opens Tern's own, with icons, columns, previews and back and forward, beside the chat. Pressing it again closes it.
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file.
 - **No technical details:** the assistant's steps, tokens, git and the advanced pages of Settings are hidden.
 - **Less memory:** chats you haven't used or looked at for an hour, or the time you choose, go to sleep, and typing in one wakes it. When the computer runs low, a **Free up memory** button appears.
-- **Claude's limits with your saved resets:** what you've used, when it renews in your own time zone, and a button to use a saved reset, which asks first.
+- **Usage limits with your saved resets:** for any provider that reports them, such as Claude or Codex: what you've used, when it renews in your own time zone, and a button to use a saved reset, which asks first. With several, choose which one the bar shows from its card.
 - **Themes:** Windows 11, Claude and dsh, each in dark and light.
 
 It speaks English and Spanish, following Tern's language.
@@ -69,7 +69,7 @@ Find them by name with `Ctrl+Shift+P`:
 tern plugin remove simple-ui
 ```
 
-The settings changed by the simple view stay as they are; you can change them in Settings. Its Claude limits leave the bar with it: to get Tern's own back, add its Claude usage widget from **Edit widgets**.
+The settings changed by the simple view stay as they are; you can change them in Settings. Its usage limits leave the bar with it: to get Tern's own back, add its usage widgets from **Edit widgets**.
 
 ## License
 
