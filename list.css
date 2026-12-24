@@ -5,9 +5,6 @@ html.lay-studio.tabs-v #sidebar > nav.tn-vt {
 	flex-direction: column;
 	gap: 0;
 	overflow: hidden auto;
-	/* Room for See all, which stays under the list while it scrolls. */
-	margin-bottom: 34px;
-
 	& .nav-group,
 	& .nav-items,
 	& .nav-items > div {
@@ -52,7 +49,16 @@ html.lay-studio.tabs-v #sidebar > nav.tn-vt {
 		margin-top: 10px;
 	}
 }
-/* Right over Settings. */
+/* The foot, from the window's edge up: Notifications, Settings and room for See all, which stays
+   there while the list scrolls. What else Tern puts at the foot, as its button to update, goes
+   over them, so that See all has one place. */
+html.lay-studio.tabs-v #sidebar:has(> .tn-vt-find) {
+	& > .tn-vt-find {
+		order: 1;
+		margin-top: 34px;
+	}
+	& > #tn-ib-badge-foot { order: 2; }
+}
 html.lay-studio.tabs-v body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
 	display: flex;
 	top: auto;

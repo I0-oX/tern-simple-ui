@@ -92,19 +92,22 @@ local function new_project(cx)
 		end)
 end
 
--- The page of projects (the "page" block in page.luau). It covers the chat on screen, which
--- comes back when it closes. What it covers is kept, for a reload.
-type Over = { page: number, view: string, tab: number?, title: string?, chat: number? }
+-- The page of projects (the "page" block in page.luau). It has a tab of its own, whose row the
+-- sidebar hides, so that pressing any chat there leaves the page, the one it was opened from
+-- too: Tern says nothing of a press on the tab already shown. That one, `back` in `tab`, comes
+-- back when the page closes. Kept for a reload.
+type Over = { page: number, view: string, page_tab: number?, tab: number?, back: number? }
 
 local function page_over(cx): Over?
 	local over = tern.kv.get("page_over")
 	return if over and cx.session:pane(over.page) then over else nil
 end
 
--- The tab a chat is in. Tern takes the one under the page out of its tab, but it is still there.
-local function chat_tab(cx, chat: number): number?
-	local over = page_over(cx)
-	return if over and over.chat == chat then over.tab else cx.session:tab_of(chat)
+-- The tab on screen or, with the page there, the one it was opened from.
+local function tab_here(cx): number?
+	local focused, over = cx.session:focused(), page_over(cx)
+	local tab = focused and cx.session:tab_of(focused)
+	return if over and tab and tab == over.page_tab then over.tab else tab
 end
 
 type Chat = { path: string, cwd: string }
@@ -179,7 +182,7 @@ local function remember(cx): { Project }
 	end
 	local chats = {}
 	for _, agent in cx.agents:list() do
-		local tab = chat_tab(cx, agent.pane)
+		local tab = cx.session:tab_of(agent.pane)
 		local project = tab and by_id[session_of[tab]]
 		if project and agent.cwd and agent.cwd ~= "" then
 			if not table.find(project.dirs, agent.cwd) then
@@ -364,18 +367,15 @@ local function page_pane(cx): number?
 	return over and over.page
 end
 
--- The tab under the page keeps the chat's title.
-tern.chrome.tab_title(function(tab)
-	local over = tern.kv.get("page_over")
-	return if over and over.tab == tab.id then over.title else nil
-end)
-
 local function close_page(cx)
-	local id = page_pane(cx)
-	if id then
-		cx.layout:close(id)
-	end
+	local over, focused = page_over(cx), cx.session:focused()
 	tern.kv.set("page_over", nil)
+	if over then
+		if focused == over.page and over.back and cx.session:pane(over.back) then
+			cx.layout:focus(over.back)
+		end
+		cx.layout:close(over.page)
+	end
 end
 
 -- The chats a project had open that can still be opened.
@@ -430,26 +430,17 @@ local function tell_page(cx, view: string?, page: number?)
 	ask(cx, { op = "page", pane = pane, view = view, projects = projects, open = open, hosts = hosts }, function() end)
 end
 
+-- Draws the sidebar anew; it is further down.
+local refresh_list
+
 local function open_page(cx, view: string)
 	local focused = cx.session:focused()
 	local here = focused and cx.session:tab_of(focused)
 	local page = page_pane(cx)
 	if not page or cx.session:tab_of(page) ~= here then
 		close_page(cx)
-		-- Over the chat, not over the file beside it.
-		local target, chat, title = focused, nil, nil
-		for _, agent in cx.agents:list() do
-			if here and cx.session:tab_of(agent.pane) == here then
-				target, chat = agent.pane, agent.pane
-			end
-		end
-		for _, tab in cx.session:tabs() do
-			if tab.id == here then
-				title = tab.title
-			end
-		end
-		page = cx:new_block("simple-ui.page", { view }, "over", { target = target })
-		tern.kv.set("page_over", page and { page = page, view = view, tab = here, title = title, chat = chat })
+		page = cx:new_block("simple-ui.page", { view }, "tab")
+		tern.kv.set("page_over", page and { page = page, view = view, page_tab = cx.session:tab_of(page), tab = here, back = focused })
 	else
 		local over = page_over(cx)
 		over.view = view
@@ -459,6 +450,7 @@ local function open_page(cx, view: string)
 	if page then
 		cx.layout:focus(page)
 	end
+	refresh_list(cx)
 end
 
 -- What a button does: the page it opened closes on pressing it again.
@@ -518,14 +510,13 @@ end
 
 -- The chat in use, or the one beside the file in use.
 local function chat_here(cx)
-	local focused = cx.session:focused()
-	local here = focused and cx.session:tab_of(focused)
+	local focused, here = cx.session:focused(), tab_here(cx)
 	local beside = nil
 	for _, agent in cx.agents:list() do
 		if agent.state ~= "exited" then
 			if agent.pane == focused then
 				return agent
-			elseif here and chat_tab(cx, agent.pane) == here then
+			elseif here and cx.session:tab_of(agent.pane) == here then
 				beside = agent
 			end
 		end
@@ -584,7 +575,7 @@ local function warn_busy(cx, session: number): boolean
 		tabs[tab.id] = tab.session == session
 	end
 	for _, agent in cx.agents:list() do
-		local tab = chat_tab(cx, agent.pane)
+		local tab = cx.session:tab_of(agent.pane)
 		if tab and tabs[tab] and agent.state ~= "idle" and agent.state ~= "exited" then
 			cx:toast("warn", t("page.busy"), t("page.busy_hint"))
 			return true
@@ -628,8 +619,20 @@ function page_acts.instructions(cx, dir: string)
 	end)
 end
 
+-- Asks for a change to the rules, then shows it, naming the projects it couldn't reach.
+local function change_rules(cx, message, title: string?, hint: string?)
+	ask(cx, message, function(answer, cx)
+		if answer.missed then
+			cx:toast("warn", t("rules.missed", { names = answer.missed }), t("rules.missed_hint"))
+		elseif title then
+			cx:toast("info", title, hint)
+		end
+		tell_page(cx)
+	end)
+end
+
 -- `places` are where a rule can go; `message` saves or moves one there.
-local function place_rule(cx, places, message)
+local function place_rule(cx, places, message, find: string?)
 	local items = {}
 	for _, place in places do
 		table.insert(items, {
@@ -637,14 +640,11 @@ local function place_rule(cx, places, message)
 			current = place.current,
 			run = function(cx)
 				message.folder = place.folder
-				ask(cx, message, function(_, cx)
-					cx:toast("info", t("rules.saved"), t("rules.saved_hint"))
-					tell_page(cx)
-				end)
+				change_rules(cx, message, t("rules.saved"), t("rules.saved_hint"))
 			end,
 		})
 	end
-	pick(cx, t("rules.where"), "folder", items, t("rules.save_key"))
+	pick(cx, find or t("rules.where"), "folder", items, t("rules.save_key"))
 end
 
 -- Asks for a rule's text and the words it is for and, for a new one, where it applies.
@@ -663,15 +663,16 @@ local function write_rule(cx, dir: string, found)
 					end
 					local message = { op = "rule_save", dir = dir, path = rule and rule.path, text = text, words = words }
 					if rule then
-						ask(cx, message, function(_, cx)
-							cx:toast("info", t("rules.saved"), t("rules.saved_hint"))
-							tell_page(cx)
-						end)
+						change_rules(cx, message, t("rules.saved"), t("rules.saved_hint"))
 					else
 						place_rule(cx, found.places, message)
 					end
 				end)
 		end)
+end
+
+local function join_group(cx, dir: string, id: string, adds: boolean)
+	change_rules(cx, { op = "rule_group_join", dir = dir, id = id, adds = adds }, t(if adds then "rules.now_adds" else "rules.now_uses"), t("rules.saved_hint"))
 end
 
 function page_acts.rule(cx, dir: string, path: string?)
@@ -681,9 +682,26 @@ function page_acts.rule(cx, dir: string, path: string?)
 			write_rule(cx, dir, found)
 			return
 		end
+		local group = rule.group
+		if group and group.locked then
+			pick(cx, t("rules.locked", { name = group.name }), "folder", {
+				{
+					label = t("rules.unlock"),
+					detail = t("rules.unlock_hint"),
+					icon = "pencil",
+					run = function(cx)
+						join_group(cx, dir, group.id, true)
+					end,
+				},
+			}, t("closing.key"))
+			return
+		end
+		-- What is done to a group's rule is done for all that use it.
+		local others = if group and group.others > 0 then { count = group.others } else nil
 		pick(cx, rule.title, "pencil", {
 			{
 				label = t("rules.change"),
+				detail = others and t("rules.others", others),
 				icon = "pencil",
 				run = function(cx)
 					if rule.simple then
@@ -698,19 +716,130 @@ function page_acts.rule(cx, dir: string, path: string?)
 				detail = rule.where,
 				icon = "folder",
 				run = function(cx)
-					place_rule(cx, found.places, { op = "rule_move", dir = dir, path = rule.path })
+					place_rule(cx, found.places, { op = "rule_move", dir = dir, path = rule.path }, others and t("rules.where_shared", others))
 				end,
 			},
 			{
 				label = t("rules.remove"),
+				detail = others and t("rules.others_remove", others),
 				icon = "x",
 				run = function(cx)
-					ask(cx, { op = "rule_remove", dir = dir, path = rule.path }, function(_, cx)
-						tell_page(cx)
-					end)
+					change_rules(cx, { op = "rule_remove", dir = dir, path = rule.path })
 				end,
 			},
 		}, t("closing.key"))
+	end)
+end
+
+local function ask_group_name(cx, name: string?, done)
+	cx:prompt({ value = name, placeholder = t("rules.group_name"), icon = "folder", action = t("rules.save_key") }):next(function(typed, _err, cx)
+		local text = typed and string.match(typed, "^%s*(.-)%s*$")
+		if cx and text and text ~= "" and text ~= name then
+			done(cx, text)
+		end
+	end)
+end
+
+-- The groups of rules this project could use, and a new one.
+function page_acts.groups(cx, dir: string)
+	ask(cx, { op = "rule_groups", dir = dir }, function(found, cx)
+		local items = {}
+		for _, group in found.groups do
+			table.insert(items, {
+				label = group.name,
+				detail = t("rules.group_size", { rules = group.rules, projects = group.projects }),
+				icon = "folder",
+				run = function(cx)
+					pick(cx, t("rules.join", { name = group.name }), "folder", {
+						{
+							label = t("rules.only_use"),
+							detail = t("rules.only_use_hint"),
+							icon = "eye",
+							run = function(cx)
+								join_group(cx, dir, group.id, false)
+							end,
+						},
+						{
+							label = t("rules.use_and_add"),
+							detail = t("rules.use_and_add_hint"),
+							icon = "pencil",
+							run = function(cx)
+								join_group(cx, dir, group.id, true)
+							end,
+						},
+					}, t("closing.key"))
+				end,
+			})
+		end
+		table.insert(items, {
+			label = t("rules.group_new"),
+			detail = t("rules.group_new_hint"),
+			icon = "plus",
+			run = function(cx)
+				ask_group_name(cx, nil, function(cx, name)
+					change_rules(cx, { op = "rule_group_create", dir = dir, name = name }, t("rules.group_made", { name = name }), t("rules.group_made_hint"))
+				end)
+			end,
+		})
+		pick(cx, t(if #items > 1 then "rules.which_group" else "rules.no_groups"), "folder", items, t("closing.key"))
+	end)
+end
+
+local function remove_group(cx, dir: string, group)
+	pick(cx, t("rules.group_remove_sure", { name = group.name }), "x", {
+		{ label = t("rules.group_remove_no"), icon = "folder", run = function() end },
+		{
+			label = t("rules.group_remove_yes"),
+			detail = t("rules.group_remove_hint", { count = group.others }),
+			icon = "x",
+			run = function(cx)
+				change_rules(cx, { op = "rule_group_remove", dir = dir, id = group.id }, t("rules.group_removed"))
+			end,
+		},
+	}, t("closing.key"))
+end
+
+function page_acts.group(cx, dir: string, id: string)
+	ask(cx, { op = "rule_group", dir = dir, id = id }, function(group, cx)
+		local items = {
+			{
+				label = t(if group.adds then "rules.only_use" else "rules.unlock"),
+				detail = t(if group.adds then "rules.only_use_hint" else "rules.unlock_hint"),
+				icon = if group.adds then "eye" else "pencil",
+				run = function(cx)
+					join_group(cx, dir, id, not group.adds)
+				end,
+			},
+			{
+				label = t("rules.leave"),
+				detail = t("rules.leave_hint"),
+				icon = "export",
+				run = function(cx)
+					change_rules(cx, { op = "rule_group_leave", dir = dir, id = id }, t("rules.left", { name = group.name }))
+				end,
+			},
+		}
+		-- One that only uses it leaves it as it is for the others.
+		if group.adds then
+			table.insert(items, 1, {
+				label = t("rules.rename"),
+				icon = "pencil",
+				run = function(cx)
+					ask_group_name(cx, group.name, function(cx, name)
+						change_rules(cx, { op = "rule_group_rename", dir = dir, id = id, name = name })
+					end)
+				end,
+			})
+			table.insert(items, {
+				label = t("rules.group_remove"),
+				detail = t("rules.group_remove_hint", { count = group.others }),
+				icon = "x",
+				run = function(cx)
+					remove_group(cx, dir, group)
+				end,
+			})
+		end
+		pick(cx, t("rules.group_menu", { name = group.name }), "folder", items, t("closing.key"))
 	end)
 end
 
@@ -847,10 +976,9 @@ end
 local seen = {}
 
 local function mark_seen(cx)
-	local focused = cx.session:focused()
-	local here = focused and cx.session:tab_of(focused)
+	local here = tab_here(cx)
 	for _, agent in cx.agents:list() do
-		if agent.focused or (here and chat_tab(cx, agent.pane) == here) then
+		if agent.focused or (here and cx.session:tab_of(agent.pane) == here) then
 			seen[agent.pane] = tern.now()
 		end
 	end
@@ -861,13 +989,12 @@ end)
 
 -- Offers the host half every idle chat that isn't on screen; it checks the rest.
 local function sleep_chats(cx, minutes: number, done)
-	local focused = cx.session:focused()
-	local here = focused and cx.session:tab_of(focused)
+	local here = tab_here(cx)
 	local idle = {}
 	local before = tern.now() - minutes * 60000
 	for _, agent in cx.agents:list() do
 		local rested = (seen[agent.pane] or 0) <= before
-		if agent.state == "idle" and rested and not agent.focused and chat_tab(cx, agent.pane) ~= here and agent.pid then
+		if agent.state == "idle" and rested and not agent.focused and cx.session:tab_of(agent.pane) ~= here and agent.pid then
 			table.insert(idle, { pane = agent.pane, pid = agent.pid })
 		end
 	end
@@ -1590,8 +1717,9 @@ tern.override("files", function(cx)
 	if tern.kv.get("technical") then
 		return false
 	end
-	local focused = cx.session:focused()
-	local here = focused and cx.session:tab_of(focused)
+	-- They go beside the chat, not beside the page.
+	local here = tab_here(cx)
+	close_page(cx)
 	for _, group in file_groups(cx) do
 		if group.tab == here then
 			for _, file in group.files do
@@ -1768,8 +1896,7 @@ end
 
 -- The chats that could close: not at work, not on screen, and not in a locked project.
 local function off_screen(cx): { [number]: { pid: number?, tab: number } }
-	local focused = cx.session:focused()
-	local here = focused and cx.session:tab_of(focused)
+	local here = tab_here(cx)
 	local locked, held = {}, {}
 	for _, session in cx.sessions:list() do
 		locked[session.id] = session.locked
@@ -1779,7 +1906,7 @@ local function off_screen(cx): { [number]: { pid: number?, tab: number } }
 	end
 	local chats = {}
 	for _, agent in cx.agents:list() do
-		local tab = chat_tab(cx, agent.pane)
+		local tab = cx.session:tab_of(agent.pane)
 		if agent.state == "idle" and tab and tab ~= here and not held[tab] then
 			chats[agent.pane] = { pid = agent.pid, tab = tab }
 		end
@@ -1918,8 +2045,6 @@ local function by_project(): boolean
 	return tern.kv.get("by_project") == true
 end
 
-local refresh_list
-
 tern.command({
 	id = "list",
 	title = t("list.title"),
@@ -2043,12 +2168,8 @@ local function list_chats(cx)
 	end
 	local now, unknown = os.time(), {}
 	local over = page_over(cx)
-	-- The page closed by itself, with Esc or its ×.
-	if not over and tern.kv.get("page_over") then
-		tern.kv.set("page_over", nil)
-	end
 	for _, agent in cx.agents:list() do
-		local tab = chat_tab(cx, agent.pane)
+		local tab = cx.session:tab_of(agent.pane)
 		local file = agent.omp_session_file
 		local at = nil
 		if agent.state == "working" or agent.state == "waiting_input" then
@@ -2136,16 +2257,39 @@ local function list_chats(cx)
 	end
 end
 
--- The page goes once its chat isn't the one on screen: that chat should be there on returning.
+-- The page goes once something else is on screen.
 local function leave_page(cx)
-	local page, focused = page_pane(cx), cx.session:focused()
-	if page and focused and cx.session:tab_of(focused) ~= cx.session:tab_of(page) then
+	local over, focused = page_over(cx), cx.session:focused()
+	local tab = focused and cx.session:tab_of(focused)
+	if over and tab and tab ~= over.page_tab then
 		close_page(cx)
+	end
+end
+
+-- The page isn't a chat: no row for it among them.
+local page_css = ""
+local function hide_page_row(cx)
+	local over, css = page_over(cx), ""
+	if over and over.page_tab then
+		local groups = {}
+		for group, session in cx.sessions:list() do
+			groups[session.id] = group
+		end
+		for _, tab in cx.session:tabs() do
+			if tab.id == over.page_tab and groups[tab.session] then
+				css = `#sidebar .nav-group:nth-child({groups[tab.session]} of .nav-group) > .nav-items > div > :nth-child({tab.position}) \{ display: none !important; \}`
+			end
+		end
+	end
+	if css ~= page_css then
+		page_css = css
+		tern.css("page", css)
 	end
 end
 
 function refresh_list(cx)
 	fold_projects(cx)
+	hide_page_row(cx)
 	list_chats(cx)
 end
 
@@ -2156,6 +2300,19 @@ local function watch_project(cx)
 	tern.timer(1000, watch_project)
 end
 tern.timer(0, watch_project)
+tern.on("focus", function(_ev, cx)
+	leave_page(cx)
+end)
+-- Closed by itself, with Esc or its ×, Tern shows the tab next to it.
+tern.on("tab_closed", function(ev, cx)
+	local over = tern.kv.get("page_over")
+	if over and over.page_tab == ev.tab then
+		tern.kv.set("page_over", nil)
+		if over.back and cx.session:pane(over.back) then
+			cx.layout:focus(over.back)
+		end
+	end
+end)
 for _, event in { "focus", "tab_created", "tab_closed", "session_ended", "agent_state" } do
 	tern.on(event, function(_ev, cx)
 		refresh_list(cx)

@@ -296,11 +296,31 @@ return function(env: {
 	end
 
 	local function rules_box(dir: string)
-		local rows = {}
-		for _, rule in env.rules.list(dir) do
-			table.insert(rows, el("sp-row sp-rule", { key = rule.path, actions = { click = `link=rule/{encode(dir)}/{encode(rule.path)}` } }, {
+		local function row(rule, detail: string?)
+			return el("sp-row sp-rule", { key = rule.path, actions = { click = `link=rule/{encode(dir)}/{encode(rule.path)}` } }, {
 				el("sp-rule-l", { text = rule.title }),
-				el("sp-fact", { text = env.rules.detail(rule) }),
+				if detail then el("sp-fact", { text = detail }) else nil,
+			})
+		end
+		local rows, groups = {}, {}
+		for _, rule in env.rules.list(dir) do
+			table.insert(rows, row(rule, env.rules.detail(rule)))
+		end
+		for _, group in env.rules.groups(dir) do
+			local inside = {}
+			for _, rule in group.rules do
+				table.insert(inside, row(rule, env.rules.when(rule)))
+			end
+			table.insert(groups, el("sp-group", { key = group.id }, {
+				el("sp-row", { actions = { click = `link=group/{encode(dir)}/{encode(group.id)}` } }, {
+					icon("folder"),
+					el("sp-row-l", {}, {
+						el("sp-h", { text = group.name }),
+						el("sp-fact", { text = t(if group.adds then "rules.group_adds" else "rules.group_uses") }),
+					}),
+					icon("settings"),
+				}),
+				if #inside > 0 then el("sp-list", {}, inside) else el("sp-about", { text = t(if group.adds then "rules.group_empty" else "rules.group_empty_uses") }),
 			}))
 		end
 		return el("sp-box", {}, {
@@ -308,7 +328,9 @@ return function(env: {
 				el("sp-h", { text = t("rules.title") }),
 				button(t("rules.add"), `link=rule/{encode(dir)}`, "plus", "quiet"),
 			}),
-			if #rows > 0 then el("sp-list", {}, rows) else el("sp-about", { text = t("rules.none") }),
+			if #rows > 0 then el("sp-list", {}, rows) elseif #groups == 0 then el("sp-about", { text = t("rules.none") }) else nil,
+			if #groups > 0 then el("sp-groups", {}, groups) else nil,
+			if env.rules.can_group(dir) then el("sp-group-add", {}, { button(t(if #groups > 0 then "rules.groups_more" else "rules.groups"), `link=groups/{encode(dir)}`, "folder", "quiet") }) else nil,
 		})
 	end
 
@@ -409,6 +431,10 @@ return function(env: {
 		local state = page.state
 		state.view, state.query = view, ""
 		state.name, state.dir = project and project.name, project and project.dirs[1]
+		if project then
+			-- A group's rule may have been changed by hand since.
+			env.rules.sync()
+		end
 		tern.timer(0, function()
 			if pages[page.cx.pane] == page then
 				page.cx:frame({ { "focus", if shown(state) then "main.body.cols.chats.search" else "main.body.search" } })

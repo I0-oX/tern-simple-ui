@@ -568,7 +568,7 @@ function ops.chat_half()
 	if not fs.exists(agent) then
 		return {}
 	end
-	local asks = { omfg = true, rename = true, btw = true, tan = true, queue = true }
+	local asks = { omfg = true, rename = true, btw = true }
 	local commands = {}
 	for _, command in {
 		{ name = "retry", icon = "redo", needs = "failure" },
@@ -576,16 +576,14 @@ function ops.chat_half()
 		{ name = "branch", icon = "branch", needs = "messages" },
 		{ name = "copy", icon = "copy", needs = "messages" },
 		{ name = "rename", icon = "pencil", needs = "messages" },
-		{ name = "compact", icon = "compress", needs = "messages" },
 		{ name = "btw", icon = "question" },
-		{ name = "tan", icon = "rocket" },
 		{ name = "usage", icon = "gauge" },
-		{ name = "queue", icon = "inbox", needs = "messages", more = true },
+		{ name = "tips", icon = "lightbulb" },
+		{ name = "compact", icon = "compress", needs = "messages", more = true },
 		{ name = "open", icon = "globe", needs = "messages", more = true },
 		{ name = "export", icon = "export", needs = "messages", more = true },
 		{ name = "advisor", icon = "advisor", more = true },
 		{ name = "login", icon = "signIn", more = true },
-		{ name = "hotkeys", icon = "keyboard", more = true },
 		{ name = "settings", icon = "settings", more = true },
 	} do
 		command.label = tern.i18n.t(`actions.{command.name}`)
@@ -596,14 +594,31 @@ function ops.chat_half()
 		table.insert(commands, command)
 	end
 	local tips = {}
-	for _, name in { "aside", "stop", "back", "line" } do
-		table.insert(tips, tern.i18n.t(`tips.{name}`))
+	for _, tip in {
+		{ start = true, name = "aside", command = "btw" },
+		{ start = true, name = "line" },
+		{ start = true, name = "file" },
+		{ start = true, name = "image" },
+		{ start = true, name = "stop" },
+		{ start = true, name = "again", press = { "up" } },
+		{ start = true, name = "back", command = "branch" },
+		{ name = "model", press = { "alt+p" } },
+		{ name = "helpers", press = { "left", "left" } },
+	} do
+		table.insert(tips, {
+			label = tern.i18n.t(`tips.{tip.name}`),
+			key = tern.i18n.t(`tips.{tip.name}_key`),
+			press = tip.press,
+			command = tip.command,
+			start = tip.start,
+		})
 	end
 	local words = tern.json.encode(tern.json.encode({
-		menu = tern.i18n.t("actions.menu"),
 		more = tern.i18n.t("actions.more"),
 		commands = commands,
 		tips = tips,
+		in_menu = tern.i18n.t("tips.in_menu"),
+		in_more = tern.i18n.t("tips.in_more"),
 	}))
 	local source = fs.read(join(tern.plugin.dir, "chat.ts"))
 	local from, to = string.find(source, '"WORDS"', 1, true)

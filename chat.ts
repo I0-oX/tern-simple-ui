@@ -18,8 +18,12 @@ type Command = {
 	needs?: "messages" | "failure";
 	more?: boolean;
 };
-/** The menu's tooltip and what those used less are under, the commands, and what a new chat says. */
-const WORDS: { menu: string; more: string; commands: Command[]; tips: string[] } = JSON.parse("WORDS");
+/**
+ * What one can do, and the key for it. Chosen in the list, `press` is pressed or
+ * `command` run. A new chat shows one of those marked `start`.
+ */
+type Tip = { label: string; key: string; press?: string[]; command?: string; start?: boolean };
+const WORDS: { more: string; commands: Command[]; tips: Tip[]; in_menu: string; in_more: string } = JSON.parse("WORDS");
 const COMMANDS = WORDS.commands;
 const PLACE = new Map(COMMANDS.map(({ name }, index) => [name, index]));
 
@@ -37,11 +41,33 @@ function look(ctx: ExtensionContext): Has {
 }
 
 export default function simpleUi(pi: ExtensionAPI) {
-	const tip = WORDS.tips[Math.floor(Math.random() * WORDS.tips.length)];
+	const first = WORDS.tips.filter(({ start }) => start);
+	const tip = first[Math.floor(Math.random() * first.length)];
 	let restoring: NodeJS.Timeout | undefined;
 	let has: Has = { messages: false, failure: false };
 
-	async function run(ctx: ExtensionContext, { name, ask, hint }: Command) {
+	const available = ({ needs }: Command) => !needs || has[needs];
+	const press = (...keys: string[]) =>
+		pi.exec(process.env.TERN_EXE ?? "tern", ["send", process.env.TERN_PANE ?? "@focused", "keys", ...keys]);
+
+	/** Every tip and what is in the menu, in a list that is searched by typing. */
+	async function showTips(ctx: ExtensionContext, title: string) {
+		const list: Tip[] = WORDS.tips.filter(({ command }) => !command || available(COMMANDS[PLACE.get(command)!]));
+		for (const command of COMMANDS) {
+			if (command.name === "tips" || !available(command) || list.some(tip => tip.command === command.name)) continue;
+			list.push({ label: command.label, key: command.more ? WORDS.in_more : WORDS.in_menu, command: command.name });
+		}
+		const label = await ctx.ui.select(
+			title,
+			list.map(({ label, key }) => ({ label, description: key })),
+		);
+		const chosen = list.find(tip => tip.label === label);
+		if (chosen?.command) await run(ctx, COMMANDS[PLACE.get(chosen.command)!]);
+		else if (chosen?.press) await press(...chosen.press);
+	}
+
+	async function run(ctx: ExtensionContext, { name, label, ask, hint }: Command) {
+		if (name === "tips") return showTips(ctx, label);
 		let line = `/${name}`;
 		if (ask) {
 			const answer = (await ctx.ui.input(ask, hint))?.trim();
@@ -51,7 +77,7 @@ export default function simpleUi(pi: ExtensionAPI) {
 		const draft = ctx.ui.getEditorText();
 		ctx.ui.setEditorText(line);
 		// Extensions can't run omp's own commands: it is sent as if typed.
-		await pi.exec(process.env.TERN_EXE ?? "tern", ["send", process.env.TERN_PANE ?? "@focused", "keys", "Enter"]);
+		await press("Enter");
 		if (!draft) return;
 		clearInterval(restoring);
 		restoring = setInterval(() => {
@@ -63,7 +89,7 @@ export default function simpleUi(pi: ExtensionAPI) {
 
 	function show(ctx: ExtensionContext) {
 		const rows = (wanted: (command: Command) => unknown) =>
-			COMMANDS.filter(command => (!command.needs || has[command.needs]) && wanted(command)).map(
+			COMMANDS.filter(command => available(command) && wanted(command)).map(
 				({ name, label, icon }) => ({ id: name, label, icon }),
 			);
 		const forThis = rows(({ needs, more }) => needs && !more);
@@ -80,7 +106,6 @@ export default function simpleUi(pi: ExtensionAPI) {
 					role: "simple-ui.more",
 					children: jsx("menu", {
 						icon: "more",
-						title: WORDS.menu,
 						items,
 						onAction: (name: string) => run(ctx, COMMANDS[PLACE.get(name)!]),
 					}),
@@ -89,7 +114,7 @@ export default function simpleUi(pi: ExtensionAPI) {
 		);
 		ctx.ui.setWidget(
 			"simple-ui-tip",
-			has.messages ? undefined : () => jsx("text", { role: "simple-ui.tip", text: tip, wrap: "word" }),
+			has.messages ? undefined : () => jsx("text", { role: "simple-ui.tip", text: `${tip.label}: ${tip.key}`, wrap: "word" }),
 			{ placement: "belowEditor" },
 		);
 	}

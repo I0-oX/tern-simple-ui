@@ -211,7 +211,15 @@ aside#sidebar .nav-row > .meta.keys {
 		color: var(--t1);
 	}
 	& .sf-menu-pop { width: max-content; }
+	/* Hung from its row, More would not fit under it, and Tern would lift the whole menu. */
+	& .sf-menu-item.sub .sf-menu-pop,
+	& .sf-menu-pop .sf-menu-pop {
+		top: auto !important;
+		bottom: -6px !important;
+	}
 }
+/* Tern names a button under the pointer, and this one has no more to say than what it opens. */
+body:has([data-role='simple-ui.more'] .sf-menu-trigger:hover) .tooltip { display: none !important; }
 .sf-dock.sf-fresh [data-role='simple-ui.more'] { margin: -56px 0 28px 11px; }
 .sf-dock:is(.sf-folded, :has([data-role='omp.composer.focus']), :not(:has([data-role='omp.composer.bar']))) [data-role='simple-ui.more'] { display: none; }
 /* While a helper's chat is on screen, the way back to one's own is a button. Tern hides it. */
@@ -219,7 +227,10 @@ aside#sidebar .nav-row > .meta.keys {
 	display: flex !important;
 	align-self: flex-start !important;
 	margin: 0 auto 0 0 !important;
-	padding: 10px 11px 2px;
+	/* Room for the button, which was cut above. */
+	box-sizing: border-box;
+	height: 42px !important;
+	padding: 10px 11px 4px;
 	color: var(--t3);
 	font-size: 13px;
 	& > .sf-text:not([data-role]) { font-size: 0; }
@@ -254,6 +265,8 @@ aside#sidebar .nav-row > .meta.keys {
 	font-size: 12px;
 	text-align: center;
 }
+/* The folded box is not left under a list to choose from. */
+.sf-dock:has([data-role='omp.overlay.hook-select']) :has(> [data-role='omp.composer.bar']) { display: none; }
 /* What omp asks to be typed takes the message box's place and its looks. */
 .sf-dock:has([data-role='omp.overlay.hook-input']) {
 	& :has(> [data-role='omp.composer.bar']) { display: none; }
@@ -742,6 +755,15 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 	}
 	& .sp-rule-l { overflow-wrap: anywhere; }
 	& .sp-rule > .sp-fact { overflow-wrap: anywhere; }
+	& .sp-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--l2); }
+	& .sp-group > .sp-row { padding-block: 5px; }
+	& .sp-group .sp-h { color: var(--t1); }
+	& .sp-group > .sp-list { margin-top: 0; }
+	/* Under the group's name, past its icon. */
+	& .sp-group .sp-rule { padding-left: 34px; }
+	& .sp-group > .sp-about { padding-left: 26px; }
+	& .sp-group-add { margin: 8px 0 -4px -8px; }
+	& .sp-group-add > .sp-btn { height: 26px; padding: 0 8px; }
 	& .sp-row-l {
 		flex: 1;
 		min-width: 0;
