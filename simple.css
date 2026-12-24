@@ -187,23 +187,136 @@ aside#sidebar .nav-row > .meta.keys {
 /* The menu from chat.ts goes before the model, as one more of its buttons. omp draws it under the
    box, so it is lifted there, and is gone while the box is folded: under a question, or while
    the file beside it is in use. */
-.sf-dock:has([data-role='simple-ui.more']) [data-role='omp.composer.bar'] { padding-left: 36px; }
+.sf-dock:has([data-role='simple-ui.more']):not(:has([data-role='omp.composer.focus'])) [data-role='omp.composer.bar'] { padding-left: 36px; }
 .sf-dock [data-role='simple-ui.more'] {
 	position: relative;
 	z-index: 3;
 	width: 28px;
 	height: 28px;
-	margin: -56px 0 28px 11px;
+	margin: -54px 0 26px 11px;
 
 	& .sf-menu-trigger {
 		width: 28px;
 		height: 28px;
 		padding: 0;
+		border: 1px solid var(--l2);
 		border-radius: 14px;
+		background: none;
+		box-shadow: none;
+		color: var(--t2);
+	}
+	& .sf-menu.open .sf-menu-trigger,
+	& .sf-menu-trigger:hover {
+		background: var(--fill-2);
+		color: var(--t1);
 	}
 	& .sf-menu-pop { width: max-content; }
 }
-.sf-dock:is(.sf-folded, :not(:has([data-role='omp.composer.bar']))) [data-role='simple-ui.more'] { display: none; }
+.sf-dock.sf-fresh [data-role='simple-ui.more'] { margin: -56px 0 28px 11px; }
+.sf-dock:is(.sf-folded, :has([data-role='omp.composer.focus']), :not(:has([data-role='omp.composer.bar']))) [data-role='simple-ui.more'] { display: none; }
+/* While a helper's chat is on screen, the way back to one's own is a button. Tern hides it. */
+.sf-dock [data-role='omp.composer.focus'] {
+	display: flex !important;
+	align-self: flex-start !important;
+	margin: 0 auto 0 0 !important;
+	padding: 10px 11px 2px;
+	color: var(--t3);
+	font-size: 13px;
+	& > .sf-text:not([data-role]) { font-size: 0; }
+	& > .sf-text:not([data-role])::after {
+		content: var(--simple-viewing);
+		font-size: 13px;
+	}
+	& > [data-role='omp.composer.exit'] {
+		order: -1;
+		height: 28px;
+		margin-right: 8px;
+		padding: 0 12px;
+		border-radius: 14px;
+		background: color-mix(in srgb, var(--t1) 10%, transparent);
+		cursor: pointer;
+
+		&:hover { background: color-mix(in srgb, var(--t1) 16%, transparent); }
+		& > .sf-kbd { display: none; }
+		& > .sf-text { font-size: 0; }
+		& > .sf-text::after {
+			content: var(--simple-leave);
+			color: var(--t1);
+			font: 500 13px/28px var(--sans);
+		}
+	}
+}
+/* A new chat's tip, from chat.ts, in the place of omp's own. */
+[data-role='omp.welcome.tip'] { display: none !important; }
+.sf-dock [data-role='simple-ui.tip'] {
+	margin-top: 10px;
+	color: var(--t3);
+	font-size: 12px;
+	text-align: center;
+}
+/* What omp asks to be typed takes the message box's place and its looks. */
+.sf-dock:has([data-role='omp.overlay.hook-input']) {
+	& :has(> [data-role='omp.composer.bar']) { display: none; }
+	& [data-role='omp.hook-input.head'] {
+		padding: 13px 19px 0 !important;
+		border: 0 !important;
+		box-shadow: none !important;
+	}
+	& [data-role='omp.hook-input.title'] {
+		color: var(--t3) !important;
+		font-size: 12px !important;
+		font-weight: 400 !important;
+	}
+	& [data-role='omp.hook-input.field'] {
+		padding: 4px 19px 2px !important;
+		border: 0 !important;
+		box-shadow: none !important;
+
+		& .sf-input {
+			padding: 0 !important;
+			font-size: 13px !important;
+		}
+	}
+	& [data-role='omp.actions'] {
+		min-height: 0;
+		padding: 4px 9px 9px !important;
+		border: 0 !important;
+		background: none;
+		box-shadow: none !important;
+
+		& .sf-button {
+			height: 28px;
+			padding: 0 11px;
+			border: 1px solid var(--l2);
+			border-radius: 14px;
+			background: none;
+			box-shadow: none;
+			color: var(--t2);
+
+			&:hover {
+				background: var(--fill-2);
+				color: var(--t1);
+			}
+			& .sf-btn-label { font-size: 0; }
+			& .sf-btn-label::after {
+				content: var(--simple-cancel);
+				font-size: 13px;
+			}
+		}
+		& .sf-button.accent {
+			width: 32px;
+			height: 32px;
+			padding: 0;
+			border: 0;
+			border-radius: 16px;
+			background: color-mix(in srgb, var(--t1) 10%, transparent);
+			color: var(--t1);
+
+			&:hover { background: color-mix(in srgb, var(--t1) 16%, transparent); }
+			& .sf-btn-label::after { content: "↵"; }
+		}
+	}
+}
 /* Chats opened with the first chat.ts still draw its Actions button until they are opened again. */
 .sf-dock [data-role='simple-ui.place'] { display: none; }
 /* A long file name has no spaces to break at. */

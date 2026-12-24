@@ -1,49 +1,45 @@
-// Simple UI's half inside omp: the list that opens on "/" starts with the most useful commands,
-// said in plain words, and a menu beside the model has them too. host.luau copies this file to
-// omp's extensions with the user's language filled in, so changes go in the plugin's chat.ts.
+// Simple UI's half inside omp: a menu beside the model with the most useful commands, said in plain
+// words, so that nobody has to know or type them. host.luau copies this file to omp's extensions
+// with the user's language filled in, so changes go in the plugin's chat.ts.
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { jsx } from "@oh-my-pi/pi-tui/jsx-runtime";
 
 /**
- * The menu's tooltip, and each command with what it does, in the order to show them. `ask` is the
- * question for one that needs something said, and `hint` an answer to it.
+ * One of omp's commands with what it does. `ask` is the question for one that needs something said,
+ * and `hint` an answer to it. `needs` is what the chat must have for it to do anything. Those used
+ * less are under `more`.
  */
-type Command = { name: string; label: string; icon: string; detail?: string; ask?: string; hint?: string; listed?: boolean };
-const WORDS: { menu: string; commands: Command[] } = JSON.parse("WORDS");
+type Command = {
+	name: string;
+	label: string;
+	icon: string;
+	ask?: string;
+	hint?: string;
+	needs?: "messages" | "failure";
+	more?: boolean;
+};
+/** The menu's tooltip and what those used less are under, the commands, and what a new chat says. */
+const WORDS: { menu: string; more: string; commands: Command[]; tips: string[] } = JSON.parse("WORDS");
 const COMMANDS = WORDS.commands;
 const PLACE = new Map(COMMANDS.map(({ name }, index) => [name, index]));
 
-type Item = { value: string; label: string; description?: string; nativeDetail?: string };
-type Found = { items: Item[]; prefix: string };
+type Has = { messages: boolean; failure: boolean };
 
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+const isCommand = (text: string) => /^\/\S*$/.test(text);
 
-/** `found` with our commands first and named. `all` is every command, to look for what they do too. */
-function inWords(found: Found | null, typed: string, all: () => Found | null): Found | null {
-	const query = plain(typed.slice(1));
-	const items = new Map((found?.items ?? []).map(item => [item.value, item]));
-	if (query) {
-		for (const item of all()?.items ?? []) {
-			const index = PLACE.get(item.value);
-			if (index !== undefined && plain(COMMANDS[index].label).includes(query)) items.set(item.value, item);
-		}
+/** What the chat on screen has, for the commands that need it. */
+function look(ctx: ExtensionContext): Has {
+	let last: { role: string; stopReason?: string } | undefined;
+	for (const entry of ctx.sessionManager.getBranch()) {
+		if (entry.type === "message") last = entry.message;
 	}
-	if (items.size === 0) return found;
-	const ours: Item[] = [];
-	const others: Item[] = [];
-	for (const item of items.values()) {
-		const index = PLACE.get(item.value);
-		if (index === undefined) others.push(item);
-		else {
-			const detail = `/${item.value}`;
-			ours[index] = { ...item, label: COMMANDS[index].label, description: detail, nativeDetail: detail };
-		}
-	}
-	return { items: [...ours.filter(Boolean), ...others], prefix: found?.prefix ?? typed };
+	return { messages: last !== undefined, failure: last?.stopReason === "error" || last?.stopReason === "aborted" };
 }
 
 export default function simpleUi(pi: ExtensionAPI) {
+	const tip = WORDS.tips[Math.floor(Math.random() * WORDS.tips.length)];
 	let restoring: NodeJS.Timeout | undefined;
+	let has: Has = { messages: false, failure: false };
 
 	async function run(ctx: ExtensionContext, { name, ask, hint }: Command) {
 		let line = `/${name}`;
@@ -66,7 +62,17 @@ export default function simpleUi(pi: ExtensionAPI) {
 	}
 
 	function show(ctx: ExtensionContext) {
-		const row = ({ name, label, icon, detail }: Command) => ({ id: name, label, icon, detail });
+		const rows = (wanted: (command: Command) => unknown) =>
+			COMMANDS.filter(command => (!command.needs || has[command.needs]) && wanted(command)).map(
+				({ name, label, icon }) => ({ id: name, label, icon }),
+			);
+		const forThis = rows(({ needs, more }) => needs && !more);
+		const items = [
+			...forThis,
+			...(forThis.length > 0 ? ["-"] : []),
+			...rows(({ needs, more }) => !needs && !more),
+			{ id: "more", label: WORDS.more, icon: "more", items: rows(({ more }) => more) },
+		];
 		ctx.ui.setWidget(
 			"simple-ui",
 			() =>
@@ -75,30 +81,40 @@ export default function simpleUi(pi: ExtensionAPI) {
 					children: jsx("menu", {
 						icon: "more",
 						title: WORDS.menu,
-						items: [
-							...COMMANDS.filter(command => command.detail).map(row),
-							"-",
-							...COMMANDS.filter(command => !command.detail && !command.listed).map(row),
-						],
+						items,
 						onAction: (name: string) => run(ctx, COMMANDS[PLACE.get(name)!]),
 					}),
 				}),
 			{ placement: "belowEditor" },
 		);
+		ctx.ui.setWidget(
+			"simple-ui-tip",
+			has.messages ? undefined : () => jsx("text", { role: "simple-ui.tip", text: tip, wrap: "word" }),
+			{ placement: "belowEditor" },
+		);
+	}
+
+	function refresh(_event: unknown, ctx: ExtensionContext) {
+		if (!ctx.hasUI) return;
+		const now = look(ctx);
+		if (now.messages === has.messages && now.failure === has.failure) return;
+		has = now;
+		show(ctx);
 	}
 
 	pi.on("session_start", (_event, ctx) => {
 		if (!ctx.hasUI) return;
+		has = look(ctx);
 		show(ctx);
+		// omp's list of commands is technical, and what is useful of it is in the menu. A command
+		// typed whole still works.
 		ctx.ui.addAutocompleteProvider(current => {
-			const sync = (text: string) => current.trySyncSlashCompletion?.(text) ?? null;
 			const own: Partial<typeof current> = {
-				async getSuggestions(lines, line, col, signal, onPartial) {
-					const found = await current.getSuggestions(lines, line, col, signal, onPartial);
-					const typed = lines[line].slice(0, col);
-					return line === 0 && /^\/\S*$/.test(typed) ? inWords(found, typed, () => sync("/")) : found;
-				},
-				trySyncSlashCompletion: text => (/^\/\S*$/.test(text) ? inWords(sync(text), text, () => sync("/")) : sync(text)),
+				getSuggestions: async (lines, line, col, signal, onPartial) =>
+					line === 0 && isCommand(lines[0].slice(0, col))
+						? null
+						: current.getSuggestions(lines, line, col, signal, onPartial),
+				trySyncSlashCompletion: text => (isCommand(text) ? null : (current.trySyncSlashCompletion?.(text) ?? null)),
 			};
 			return new Proxy(current, {
 				get(target, key) {
@@ -108,16 +124,14 @@ export default function simpleUi(pi: ExtensionAPI) {
 			});
 		});
 	});
-	// One that needs something said and is sent alone, from the list or typed, asks for it first.
-	pi.on("input", (event, ctx) => {
-		const name = /^\/(\S+)\s*$/.exec(event.text)?.[1];
-		const command = COMMANDS[PLACE.get(name ?? "") ?? -1];
-		if (!command?.ask) return;
-		// The box is emptied after this returns.
-		setTimeout(() => void run(ctx, command), 50);
-		return { handled: true };
-	});
+	// omp takes the widgets away with the session they were in.
 	pi.on("session_switch", (_event, ctx) => {
-		if (ctx.hasUI) show(ctx);
+		if (!ctx.hasUI) return;
+		has = look(ctx);
+		show(ctx);
 	});
+	pi.on("session_branch", refresh);
+	pi.on("session_tree", refresh);
+	pi.on("message_end", refresh);
+	pi.on("agent_end", refresh);
 }
