@@ -457,6 +457,16 @@ local function open_page(cx, view: string)
 	end
 end
 
+-- What a button does: the page it opened closes on pressing it again.
+local function toggle_page(cx, view: string)
+	local over, focused = page_over(cx), cx.session:focused()
+	if over and focused and over.view == view and cx.session:tab_of(over.page) == cx.session:tab_of(focused) then
+		close_page(cx)
+	else
+		open_page(cx, view)
+	end
+end
+
 local function unescape(text: string): string
 	return (string.gsub(text, "%%(%x%x)", function(hex)
 		return string.char(tonumber(hex, 16))
@@ -716,7 +726,7 @@ tern.command({
 	description = t("projects.tooltip"),
 	icon = "folder",
 	run = function(cx)
-		open_page(cx, "projects")
+		toggle_page(cx, "projects")
 	end,
 })
 tern.command({
@@ -724,7 +734,7 @@ tern.command({
 	title = t("page.all_chats"),
 	icon = "message",
 	run = function(cx)
-		open_page(cx, "chats")
+		toggle_page(cx, "chats")
 	end,
 })
 tern.command({ id = "find_chat", title = t("sidebar.search"), description = t("chats.find"), icon = "search", run = find_chat })
@@ -1257,7 +1267,8 @@ tern.command({
 	run = choose_sleeping,
 })
 
--- chat.ts puts the "/" list in plain words. It is kept as new as the plugin where the simple view is used.
+-- chat.ts puts the menu and the "/" list in the chats. It is kept as new as the plugin where the
+-- simple view is used.
 local function write_chat_half(cx)
 	ask(cx, { op = "chat_half" }, function() end)
 end

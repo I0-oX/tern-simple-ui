@@ -40,8 +40,17 @@ tabs = "Agents|Files & Editor|Terminal|Command views|Databases|Disassembler|Note
 tooltip = "Ask Carly"
 
 [actions]
-model = "Change the model"
+menu = "More for this chat"
+model = "Default models"
+model_hint = "For new chats and each kind of task"
 omfg = "It did something wrong: never again"
+omfg_hint = "Say what, and it writes itself a rule"
+omfg_ask = "What did it do wrong?"
+omfg_example = "It makes up figures I didn't give it"
+rename_ask = "What should this chat be called?"
+rename_example = "Trip to Lisbon"
+btw_ask = "What do you want to ask?"
+btw_example = "What does that word mean?"
 branch = "Go back to an earlier message"
 compact = "Sum up the chat if it is slow or forgets things"
 copy = "Copy a part of the chat"

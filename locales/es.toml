@@ -44,8 +44,17 @@ tabs = "Agentes|Archivos y editor|Terminal|Lentes|Bases de datos|Disassembler|Cu
 tooltip = "Pregunta a Carly"
 
 [actions]
-model = "Cambiar de modelo"
+menu = "Más para este chat"
+model = "Modelos por defecto"
+model_hint = "Para chats nuevos y cada tipo de tarea"
 omfg = "Ha hecho algo mal: que no lo repita"
+omfg_hint = "Di el qué y se apuntará una regla"
+omfg_ask = "¿Qué ha hecho mal?"
+omfg_example = "Se inventa datos que no le he dado"
+rename_ask = "¿Cómo quieres llamar a este chat?"
+rename_example = "Viaje a Lisboa"
+btw_ask = "¿Qué quieres preguntar?"
+btw_example = "¿Qué significa esa palabra?"
 branch = "Volver a un mensaje anterior"
 compact = "Resumir el chat si va lento u olvida cosas"
 copy = "Copiar una parte del chat"

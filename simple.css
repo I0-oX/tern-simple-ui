@@ -184,8 +184,30 @@ aside#sidebar .nav-row > .meta.keys {
 		}
 	}
 }
+/* The menu from chat.ts goes before the model, as one more of its buttons. omp draws it under the
+   box, so it is lifted there, and is gone while the box is folded: under a question, or while
+   the file beside it is in use. */
+.sf-dock:has([data-role='simple-ui.more']) [data-role='omp.composer.bar'] { padding-left: 36px; }
+.sf-dock [data-role='simple-ui.more'] {
+	position: relative;
+	z-index: 3;
+	width: 28px;
+	height: 28px;
+	margin: -56px 0 28px 11px;
+
+	& .sf-menu-trigger {
+		width: 28px;
+		height: 28px;
+		padding: 0;
+		border-radius: 14px;
+	}
+	& .sf-menu-pop { width: max-content; }
+}
+.sf-dock:is(.sf-folded, :not(:has([data-role='omp.composer.bar']))) [data-role='simple-ui.more'] { display: none; }
 /* Chats opened with the first chat.ts still draw its Actions button until they are opened again. */
 .sf-dock [data-role='simple-ui.place'] { display: none; }
+/* A long file name has no spaces to break at. */
+.tooltip { overflow-wrap: anywhere; }
 /* No line over the pane in use: the cursor says where one types. */
 .tn-stage > .tn-pane .tn-focus {
 	display: none !important;
@@ -352,9 +374,16 @@ html.dense-islands .tn-stage:has(> .tn-pane:not(.off) [data-surface='plugin.simp
 			display: none;
 		}
 		& svg {
+			flex: none;
 			width: 12px;
 			height: 12px;
 		}
+	}
+	& .kit-tab-label {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	& .kit-tab-close {
 		display: grid;

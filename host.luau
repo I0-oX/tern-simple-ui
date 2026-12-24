@@ -261,7 +261,7 @@ tern.block.define("tabs", {
 		for _, item in state.items do
 			local name = if item.folder then tern.i18n.t("sidebar.files") else string.match(item.path, if windows then "([^/\\]+)[/\\]*$" else "([^/]+)/*$") or item.path
 			local kind = string.lower(string.match(name, "%.(%w+)$") or "")
-			table.insert(items, { id = item.id, label = name, icon = if item.folder then "folder" else icons[kind] or "file", title = item.path, close = tern.i18n.t("files.close", { name = name }) })
+			table.insert(items, { id = item.id, label = name, icon = if item.folder then "folder" else icons[kind] or "file", title = name, close = tern.i18n.t("files.close", { name = name }) })
 		end
 		local row = { tern.ui.node("tabs", { key = "files", items = items, active = state.active }) }
 		if #items > 1 then
@@ -569,10 +569,26 @@ function ops.chat_half()
 		return {}
 	end
 	local commands = {}
-	for _, name in { "model", "omfg", "branch", "compact", "copy", "export", "rename", "usage", "btw" } do
-		table.insert(commands, { name, tern.i18n.t(`actions.{name}`) })
+	for _, command in {
+		{ name = "omfg", icon = "rule", detail = tern.i18n.t("actions.omfg_hint") },
+		-- The button beside the menu changes the chat's own.
+		{ name = "model", icon = "settings", detail = tern.i18n.t("actions.model_hint") },
+		{ name = "branch", icon = "branch" },
+		{ name = "compact", icon = "compress" },
+		{ name = "copy", icon = "copy" },
+		{ name = "export", icon = "export" },
+		{ name = "rename", icon = "pencil" },
+		{ name = "usage", icon = "gauge" },
+		{ name = "btw", icon = "help", listed = true },
+	} do
+		command.label = tern.i18n.t(`actions.{command.name}`)
+		if command.name == "omfg" or command.name == "rename" or command.name == "btw" then
+			command.ask = tern.i18n.t(`actions.{command.name}_ask`)
+			command.hint = tern.i18n.t(`actions.{command.name}_example`)
+		end
+		table.insert(commands, command)
 	end
-	local words = tern.json.encode(tern.json.encode(commands))
+	local words = tern.json.encode(tern.json.encode({ menu = tern.i18n.t("actions.menu"), commands = commands }))
 	local source = fs.read(join(tern.plugin.dir, "chat.ts"))
 	local from, to = string.find(source, '"WORDS"', 1, true)
 	source = string.sub(source, 1, from - 1) .. words .. string.sub(source, to + 1)
