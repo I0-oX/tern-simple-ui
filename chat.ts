@@ -43,7 +43,6 @@ function inWords(found: Found | null, typed: string, all: () => Found | null): F
 }
 
 export default function simpleUi(pi: ExtensionAPI) {
-	let picked: { name: string; at: number } | undefined;
 	let restoring: NodeJS.Timeout | undefined;
 
 	async function run(ctx: ExtensionContext, { name, ask, hint }: Command) {
@@ -99,10 +98,6 @@ export default function simpleUi(pi: ExtensionAPI) {
 					const typed = lines[line].slice(0, col);
 					return line === 0 && /^\/\S*$/.test(typed) ? inWords(found, typed, () => sync("/")) : found;
 				},
-				applyCompletion(lines, line, col, item, prefix) {
-					picked = { name: item.value, at: Date.now() };
-					return current.applyCompletion(lines, line, col, item, prefix);
-				},
 				trySyncSlashCompletion: text => (/^\/\S*$/.test(text) ? inWords(sync(text), text, () => sync("/")) : sync(text)),
 			};
 			return new Proxy(current, {
@@ -113,11 +108,11 @@ export default function simpleUi(pi: ExtensionAPI) {
 			});
 		});
 	});
-	// Enter on the list sends at once. One that needs something said asks for it first.
+	// One that needs something said and is sent alone, from the list or typed, asks for it first.
 	pi.on("input", (event, ctx) => {
-		const name = event.text.trim().slice(1);
-		const command = COMMANDS[PLACE.get(name) ?? -1];
-		if (!command?.ask || picked?.name !== name || Date.now() - picked.at > 1000) return;
+		const name = /^\/(\S+)\s*$/.exec(event.text)?.[1];
+		const command = COMMANDS[PLACE.get(name ?? "") ?? -1];
+		if (!command?.ask) return;
 		// The box is emptied after this returns.
 		setTimeout(() => void run(ctx, command), 50);
 		return { handled: true };
