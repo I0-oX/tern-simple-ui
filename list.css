@@ -49,15 +49,29 @@ html.lay-studio.tabs-v #sidebar > nav.tn-vt {
 		margin-top: 10px;
 	}
 }
-/* The foot, from the window's edge up: Notifications, Settings and room for See all, which stays
-   there while the list scrolls. What else Tern puts at the foot, as its button to update, goes
-   over them, so that See all has one place. */
+/* The foot, from the window's edge up: Tern's button to update, when there is one, Notifications,
+   Settings and room for See all, which stays there while the list scrolls. */
 html.lay-studio.tabs-v #sidebar:has(> .tn-vt-find) {
 	& > .tn-vt-find {
 		order: 1;
 		margin-top: 34px;
 	}
 	& > #tn-ib-badge-foot { order: 2; }
+	/* A row as the others. */
+	& > .tn-up {
+		order: 3;
+		flex: none;
+		align-self: stretch;
+		box-sizing: border-box;
+		width: auto;
+		height: 32px;
+		/* Over the sidebar's own gap, to be as near as the other rows. */
+		margin: -4px 0 0;
+		padding: 0 11px;
+		gap: 11px;
+		border-radius: var(--r-ctl);
+		font-size: 13px;
+	}
 }
 html.lay-studio.tabs-v body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
 	display: flex;
@@ -67,4 +81,8 @@ html.lay-studio.tabs-v body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #
 /* The sidebar that comes out ends over the bar at the foot. */
 html.lay-studio.tabs-v.tabs-auto body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
 	bottom: 114px;
+}
+/* The button to update lifts the foot by its row. */
+html.lay-studio.tabs-v.tn-update body:has(#sidebar > .tn-vt-find):has(#tabbar .tb-files) #widgetbar .wg[data-widget='simple-ui/see-all'] {
+	transform: translateY(-38px);
 }
