@@ -1257,7 +1257,7 @@ tern.command({
 	run = choose_sleeping,
 })
 
--- chat.ts puts Actions in the chats. It is kept as new as the plugin where the simple view is used.
+-- chat.ts puts the "/" list in plain words. It is kept as new as the plugin where the simple view is used.
 local function write_chat_half(cx)
 	ask(cx, { op = "chat_half" }, function() end)
 end

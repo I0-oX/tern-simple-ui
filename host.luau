@@ -572,7 +572,7 @@ function ops.chat_half()
 	for _, name in { "model", "omfg", "branch", "compact", "copy", "export", "rename", "usage", "btw" } do
 		table.insert(commands, { name, tern.i18n.t(`actions.{name}`) })
 	end
-	local words = tern.json.encode(tern.json.encode({ button = tern.i18n.t("actions.button"), commands = commands }))
+	local words = tern.json.encode(tern.json.encode(commands))
 	local source = fs.read(join(tern.plugin.dir, "chat.ts"))
 	local from, to = string.find(source, '"WORDS"', 1, true)
 	source = string.sub(source, 1, from - 1) .. words .. string.sub(source, to + 1)

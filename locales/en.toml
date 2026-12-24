@@ -40,7 +40,6 @@ tabs = "Agents|Files & Editor|Terminal|Command views|Databases|Disassembler|Note
 tooltip = "Ask Carly"
 
 [actions]
-button = "Actions"
 model = "Change the model"
 omfg = "It did something wrong: never again"
 branch = "Go back to an earlier message"

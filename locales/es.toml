@@ -44,7 +44,6 @@ tabs = "Agentes|Archivos y editor|Terminal|Lentes|Bases de datos|Disassembler|Cu
 tooltip = "Pregunta a Carly"
 
 [actions]
-button = "Acciones"
 model = "Cambiar de modelo"
 omfg = "Ha hecho algo mal: que no lo repita"
 branch = "Volver a un mensaje anterior"

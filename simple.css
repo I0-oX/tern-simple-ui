@@ -184,28 +184,8 @@ aside#sidebar .nav-row > .meta.keys {
 		}
 	}
 }
-/* Actions, from chat.ts, sits in the message box beside its send button. omp draws it under the
-   box, so it is lifted there, and is gone while a question takes the box's place. */
-.sf-dock [data-role='simple-ui.place'] {
-	position: relative;
-	z-index: 3;
-	justify-content: flex-end;
-	height: 28px;
-	margin-top: -54px;
-	margin-bottom: 26px;
-	padding-right: 44px;
-	pointer-events: none;
-}
-.sf-dock [data-role='simple-ui.actions'] {
-	flex: none;
-	height: 28px;
-	padding: 0 10px;
-	border-radius: 14px;
-	color: var(--t2);
-	pointer-events: auto;
-	&:hover { background: var(--fill-2); color: var(--t1); }
-}
-.sf-dock:has(.sf-list) [data-role='simple-ui.place'] { display: none; }
+/* Chats opened with the first chat.ts still draw its Actions button until they are opened again. */
+.sf-dock [data-role='simple-ui.place'] { display: none; }
 /* No line over the pane in use: the cursor says where one types. */
 .tn-stage > .tn-pane .tn-focus {
 	display: none !important;
