@@ -35,6 +35,8 @@ html.lay-studio.tabs-v #sidebar > nav.tn-vt {
 			white-space: nowrap;
 		}
 	}
+	/* What a chat is asking, which the dot on its picture already says, would cover the project. */
+	& .nav-items .nav-row > .vtx > :not(.lbl) { display: none; }
 	/* An old chat on screen is in sight at the end, however far down its place is. */
 	& .nav-items > div > .on {
 		position: sticky;

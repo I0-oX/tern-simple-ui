@@ -596,8 +596,16 @@ function ops.chat_half()
 	local tips = {}
 	for _, tip in {
 		{ start = true, name = "aside", command = "btw" },
+		{ start = true, name = "steps", say = "->", asks = true },
+		{ start = true, name = "continue", say = ".", needs = "messages" },
+		{ start = true, name = "deep", say = "ultrathink", asks = true },
+		{ name = "quick", say = "chillax", asks = true },
+		{ name = "share", say = "orchestrate", asks = true },
+		{ name = "research", say = "workflowz", asks = true },
+		{ name = "sift", say = "jevify", asks = true },
+		{ start = true, name = "file", press = { "@" } },
+		{ name = "other_model", press = { "^" } },
 		{ start = true, name = "line" },
-		{ start = true, name = "file" },
 		{ start = true, name = "image" },
 		{ start = true, name = "stop" },
 		{ start = true, name = "again", press = { "up" } },
@@ -610,6 +618,11 @@ function ops.chat_half()
 			key = tern.i18n.t(`tips.{tip.name}_key`),
 			press = tip.press,
 			command = tip.command,
+			say = tip.say,
+			ask = if tip.asks then tern.i18n.t(`tips.{tip.name}_ask`) else nil,
+			hint = if tip.asks then tern.i18n.t(`tips.{tip.name}_example`) else nil,
+			next = if tip.name == "steps" then tern.i18n.t("tips.steps_next") else nil,
+			needs = tip.needs,
 			start = tip.start,
 		})
 	end

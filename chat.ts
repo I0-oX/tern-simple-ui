@@ -19,10 +19,23 @@ type Command = {
 	more?: boolean;
 };
 /**
- * What one can do, and the key for it. Chosen in the list, `press` is pressed or
- * `command` run. A new chat shows one of those marked `start`.
+ * What one can do, and the key, symbol or word for it. Chosen in the list, `press` is pressed,
+ * `command` run or `say` sent. With `ask`, its answer is sent after `say`, a word omp looks for in a
+ * message; with `next` too, it asks until there is no more and sends a list, which omp does in order.
+ * A new chat shows one of those marked `start`.
  */
-type Tip = { label: string; key: string; press?: string[]; command?: string; start?: boolean };
+type Tip = {
+	label: string;
+	key: string;
+	press?: string[];
+	command?: string;
+	say?: string;
+	ask?: string;
+	hint?: string;
+	next?: string;
+	needs?: "messages";
+	start?: boolean;
+};
 const WORDS: { more: string; commands: Command[]; tips: Tip[]; in_menu: string; in_more: string } = JSON.parse("WORDS");
 const COMMANDS = WORDS.commands;
 const PLACE = new Map(COMMANDS.map(({ name }, index) => [name, index]));
@@ -46,13 +59,15 @@ export default function simpleUi(pi: ExtensionAPI) {
 	let restoring: NodeJS.Timeout | undefined;
 	let has: Has = { messages: false, failure: false };
 
-	const available = ({ needs }: Command) => !needs || has[needs];
+	const available = ({ needs }: Pick<Command, "needs">) => !needs || has[needs];
 	const press = (...keys: string[]) =>
 		pi.exec(process.env.TERN_EXE ?? "tern", ["send", process.env.TERN_PANE ?? "@focused", "keys", ...keys]);
 
 	/** Every tip and what is in the menu, in a list that is searched by typing. */
 	async function showTips(ctx: ExtensionContext, title: string) {
-		const list: Tip[] = WORDS.tips.filter(({ command }) => !command || available(COMMANDS[PLACE.get(command)!]));
+		const list: Tip[] = WORDS.tips.filter(tip =>
+			available(tip.command ? COMMANDS[PLACE.get(tip.command)!] : tip),
+		);
 		for (const command of COMMANDS) {
 			if (command.name === "tips" || !available(command) || list.some(tip => tip.command === command.name)) continue;
 			list.push({ label: command.label, key: command.more ? WORDS.in_more : WORDS.in_menu, command: command.name });
@@ -64,6 +79,20 @@ export default function simpleUi(pi: ExtensionAPI) {
 		const chosen = list.find(tip => tip.label === label);
 		if (chosen?.command) await run(ctx, COMMANDS[PLACE.get(chosen.command)!]);
 		else if (chosen?.press) await press(...chosen.press);
+		else if (chosen?.say) await say(ctx, chosen);
+	}
+
+	async function say(ctx: ExtensionContext, { say, ask, hint, next }: Tip) {
+		const wanted: string[] = [];
+		while (ask) {
+			const answer = (await (wanted.length > 0 ? ctx.ui.input(next!) : ctx.ui.input(ask, hint)))?.trim();
+			// Cancelled, or nothing said to begin with.
+			if (answer === undefined || (!answer && wanted.length === 0)) return;
+			if (answer) wanted.push(answer);
+			if (!answer || !next) break;
+		}
+		if (!next) return send(ctx, [say, ...wanted].join(" "));
+		await send(ctx, wanted.length > 1 ? `${say} ${wanted.map((one, at) => `${at + 1}. ${one}`).join("\n")}` : wanted[0]);
 	}
 
 	async function run(ctx: ExtensionContext, { name, label, ask, hint }: Command) {
@@ -74,6 +103,10 @@ export default function simpleUi(pi: ExtensionAPI) {
 			if (!answer) return;
 			line += ` ${answer}`;
 		}
+		await send(ctx, line);
+	}
+
+	async function send(ctx: ExtensionContext, line: string) {
 		const draft = ctx.ui.getEditorText();
 		ctx.ui.setEditorText(line);
 		// Extensions can't run omp's own commands: it is sent as if typed.
