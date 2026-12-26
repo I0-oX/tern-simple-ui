@@ -1782,17 +1782,26 @@ local function add_strip(cx, panes, old)
 				if not strip then
 					return nil
 				end
-				local files = table.move(behind, 1, #behind, 2, { pane })
+				local beside = table.move(behind, 1, #behind, 2, { pane })
+				local files = {}
 				for _, ids in old do
-					if table.find(ids, pane.pane) then
-						files = {}
+					local ours = false
+					for _, file in beside do
+						ours = ours or table.find(ids, file.pane) ~= nil
+					end
+					if ours then
 						for _, id in ids do
 							for _, other in panes do
-								if other.pane == id and (other.parked or id == pane.pane) then
+								if other.pane == id and (other.parked or table.find(beside, other)) then
 									table.insert(files, other)
 								end
 							end
 						end
+					end
+				end
+				for _, file in beside do
+					if not table.find(files, file) then
+						table.insert(files, file)
 					end
 				end
 				return { strip = strip, tab = pane.tab, files = files, shown = pane }
@@ -1803,24 +1812,37 @@ local function add_strip(cx, panes, old)
 end
 
 function refresh_tabs(cx)
+	local old = tern.kv.get("file_tabs") or {}
 	if tern.kv.get("technical") then
+		-- The strips go, as nothing keeps them up to date here. Files that waited behind another
+		-- show in Tern's own pile of parked panes, and `file_tabs` brings the strips back later.
+		for key in old do
+			local strip = tonumber(key)
+			if strip and cx.session:pane(strip) then
+				cx.layout:close(strip)
+			end
+		end
 		return
 	end
-	local old = tern.kv.get("file_tabs") or {}
 	local groups, panes = file_groups(cx)
 	local striped, kept = {}, {}
 	for _, group in groups do
 		striped[group.tab] = true
 	end
-	local bare = {}
-	for _, pane in panes do
-		if not (pane.tab and striped[pane.tab]) then
-			table.insert(bare, pane)
+	-- Every one that lacks it at once: what waits behind a file left without a strip closes below.
+	while true do
+		local bare = {}
+		for _, pane in panes do
+			if not (pane.tab and striped[pane.tab]) then
+				table.insert(bare, pane)
+			end
 		end
-	end
-	local added = add_strip(cx, bare, old)
-	if added then
+		local added = add_strip(cx, bare, old)
+		if not added then
+			break
+		end
 		thin(cx, added)
+		striped[added.tab] = true
 		table.insert(groups, added)
 	end
 	for _, group in groups do
@@ -2289,6 +2311,7 @@ tern.command({
 		local show = not tern.kv.get("technical")
 		tern.kv.set("technical", show)
 		hide_technical()
+		refresh_tabs(cx)
 		cx:toast("info", t(if show then "technical.shown" else "technical.hidden"))
 	end,
 })
