@@ -64,7 +64,7 @@ Find them by name with `Ctrl+Shift+P`:
 
 ## Before you use it
 
-- Tested with Tern 1.0.3 on Linux. Windows is supported but hasn't been tried on a real one yet: if something fails, please open an issue. The low-memory warning works on both, but not on macOS.
+- Tested with Tern 1.0.4 on Linux. Windows is supported but hasn't been tried on a real one yet: if something fails, please open an issue. The low-memory warning works on both, but not on macOS.
 - Sleeping chats rely on Tern's hibernation, which is experimental. The chat you're looking at never sleeps or closes on its own, nor do chats that are working, have programs running or have no messages yet.
 
 ## Uninstall
