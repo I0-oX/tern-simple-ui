@@ -334,9 +334,16 @@ body:has([data-role='simple-ui.more'] .sf-menu-trigger:hover) .tooltip { display
 .sf-dock [data-role='simple-ui.place'] { display: none; }
 /* A long file name has no spaces to break at. */
 .tooltip { overflow-wrap: anywhere; }
-/* No line over the pane in use: the cursor says where one types. */
+/* No line over the pane in use, and the other doesn't go dull: the cursor says where one types. */
 .tn-stage > .tn-pane .tn-focus {
 	display: none !important;
+}
+.tn-stage > .tn-pane.dim {
+	--tn-dim: 0 !important;
+}
+/* The message box stays open while the file is in use, so its cursor goes. */
+.tn-stage > .tn-pane:not(.on) .sf-caret {
+	visibility: hidden !important;
 }
 /* Tern rounds an island only at the window's corners. Here each has its four. */
 html.dense-islands .tn-stage > .tn-pane:not(.pip, .glimpse, .tn-float) {

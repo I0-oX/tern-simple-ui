@@ -13,6 +13,7 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 - **Closed projects come back:** reopen one with the chats it had, open one of them or start another. Every folder with chats is there, however long ago you closed them.
 - **A real file browser:** Files opens Tern's own, with icons, columns, previews and back and forward, beside the chat. Pressing it again closes it.
 - **Files in tabs:** they open beside the chat in Tern's own viewer, one tab per file. The × at the end closes them all at once.
+- **Nothing moves on its own:** when an assistant opens a file, you go on typing in the chat you are in, even if the file is another chat's. A file takes the keyboard only when you press inside it, and the message box stays as it is. Tern's keys and menus that split, float, park, zoom or move panes do nothing here, and a terminal or a web page opens in a tab of its own.
 - **No technical details:** the assistant's steps, tokens, git and the advanced pages of Settings are hidden.
 - **Less memory:** chats you haven't used or looked at for an hour, or the time you choose, go to sleep, and typing in one wakes it. When the computer runs low, a **Free up memory** button appears.
 - **Usage limits with your saved resets:** for any provider that reports them, such as Claude or Codex: what you've used, when it renews in your own time zone, and a button to use a saved reset, which asks first. Each provider has its own widget: choose which to show in **Edit widgets**.

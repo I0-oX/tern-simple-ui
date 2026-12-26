@@ -81,6 +81,13 @@ html.lay-studio.tabs-v:has(#widgetbar .wg[data-widget='simple-ui/new-chat']) nav
 	display: none !important;
 }
 
+/* Panes stay where they are: no handle to drag one by, nor what moves, hides or floats it in its menu. */
+.tn-stage > .tn-pane > .tn-grip,
+.pop:has(> .mi-row .tn-mi-btn) > .mi-row,
+.pop:has(> .mi-row .tn-mi-btn) > .mi-row ~ :not(.mi-row ~ .sep ~ *, .pop) {
+	display: none !important;
+}
+
 /* Parked files are the tabs' (window.luau), so Tern's own pile of them goes. */
 .pk-pile {
 	display: none !important;
