@@ -191,10 +191,12 @@ aside#sidebar .nav-row > .meta.keys {
 .sf-dock [data-role='simple-ui.more'] {
 	position: relative;
 	z-index: 3;
-	width: 28px;
 	height: 28px;
 	margin: -54px 0 26px 11px;
+	/* Its row is as wide as the box, over the model and the reasoning. */
+	pointer-events: none;
 
+	& .sf-menu { pointer-events: auto; }
 	& .sf-menu-trigger {
 		width: 28px;
 		height: 28px;
