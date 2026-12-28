@@ -36,13 +36,21 @@ type Tip = {
 	needs?: "messages";
 	start?: boolean;
 };
-const WORDS: { more: string; commands: Command[]; tips: Tip[]; in_menu: string; in_more: string } = JSON.parse("WORDS");
+const WORDS: { more: string; commands: Command[]; tips: Tip[]; in_menu: string; in_more: string; inference: string } =
+	JSON.parse("WORDS");
 const COMMANDS = WORDS.commands;
 const PLACE = new Map(COMMANDS.map(({ name }, index) => [name, index]));
 
 type Has = { messages: boolean; failure: boolean };
 
 const isCommand = (text: string) => /^\/\S*$/.test(text);
+
+/** omp has assistants mark what they haven't checked, always in English. Code stays as it is. */
+const translate = (text: string) =>
+	text
+		.split(/(^[ \t]*```[\s\S]*?(?:^[ \t]*```|$(?![\s\S])))/m)
+		.map((part, index) => (index % 2 ? part : part.replaceAll("[INFERENCE]", `[${WORDS.inference}]`)))
+		.join("");
 
 /** What the chat on screen has, for the commands that need it. */
 function look(ctx: ExtensionContext): Has {
@@ -187,6 +195,12 @@ export default function simpleUi(pi: ExtensionAPI) {
 		if (!ctx.hasUI) return;
 		has = look(ctx);
 		show(ctx);
+	});
+	pi.on("assistant_message", ({ message }) => {
+		const content = message.content.map(block =>
+			block.type === "text" ? { ...block, text: translate(block.text) } : block,
+		);
+		return { content };
 	});
 	pi.on("session_branch", refresh);
 	pi.on("session_tree", refresh);

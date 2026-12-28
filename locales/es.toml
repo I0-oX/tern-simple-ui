@@ -118,6 +118,7 @@ again = "Recuperar lo último que escribiste"
 again_key = "↑"
 in_menu = "en el menú «…»"
 in_more = "en el menú «…», dentro de Más"
+inference = "INFERENCIA"
 
 [chats]
 working = "Trabajando…"
