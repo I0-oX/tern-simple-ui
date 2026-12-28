@@ -334,6 +334,18 @@ body:has([data-role='simple-ui.more'] .sf-menu-trigger:hover) .tooltip { display
 .sf-dock [data-role='simple-ui.place'] { display: none; }
 /* A long file name has no spaces to break at. */
 .tooltip { overflow-wrap: anywhere; }
+
+/* Tern's mark for what an assistant hasn't checked says "inference" in every language. The size is
+   the one it has in a chat. */
+.md-pill.warning > b {
+	font-size: 0;
+	&::after {
+		content: var(--simple-inference);
+		font-size: calc(var(--sf-fs, 13px) * 0.926);
+	}
+	/* Tern centres it on the text hidden above, which has no height now. */
+	& > i { vertical-align: -3.5px; }
+}
 /* No line over the pane in use, and the other doesn't go dull: the cursor says where one types. */
 .tn-stage > .tn-pane .tn-focus {
 	display: none !important;

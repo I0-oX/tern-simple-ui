@@ -114,9 +114,9 @@ again = "Bring back what you last wrote"
 again_key = "↑"
 in_menu = "in the … menu"
 in_more = "in the … menu, under More"
-inference = "INFERENCE"
 
 [chats]
+inference = "inference"
 working = "Working…"
 viewing = "Viewing a helper:"
 leave = "Back to the chat"

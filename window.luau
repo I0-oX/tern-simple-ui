@@ -1,13 +1,15 @@
 local t = tern.i18n.t
 
 -- simple.css shows these as the names of the sidebar's buttons, of the one that cancels a question
--- and of the one that leaves a helper, plain.css as what a busy chat says.
+-- and of the one that leaves a helper, and on the mark for what an assistant hasn't checked;
+-- plain.css as what a busy chat says.
 local function name_buttons()
 	local vars = {}
 	for _, key in { "new_chat", "files", "settings", "notifications" } do
 		table.insert(vars, `--simple-{key}: "{t("sidebar." .. key)}";`)
 	end
 	table.insert(vars, `--simple-working: "{t("chats.working")}";`)
+	table.insert(vars, `--simple-inference: "{t("chats.inference")}";`)
 	table.insert(vars, `--simple-cancel: "{t("actions.cancel")}";`)
 	table.insert(vars, `--simple-viewing: "{t("chats.viewing")}";`)
 	table.insert(vars, `--simple-leave: "← {t("chats.leave")}";`)

@@ -19,7 +19,7 @@ A simpler view for [Tern](https://github.com/stencil-hq/tern): buttons with name
 - **Usage limits with your saved resets:** for any provider that reports them, such as Claude or Codex: what you've used, when it renews in your own time zone, and a button to use a saved reset, which asks first. Each provider has its own widget: choose which to show in **Edit widgets**.
 - **Themes:** Windows 11, Claude and dsh, each in dark and light.
 
-It speaks English and Spanish, following Tern's language, and so does the `[INFERENCE]` that assistants put beside what they haven't checked.
+It speaks English and Spanish, following Tern's language, and so does the **inference** mark that assistants put beside what they haven't checked.
 
 ## Install
 

@@ -632,7 +632,6 @@ function ops.chat_half()
 		tips = tips,
 		in_menu = tern.i18n.t("tips.in_menu"),
 		in_more = tern.i18n.t("tips.in_more"),
-		inference = tern.i18n.t("tips.inference"),
 	}))
 	local source = fs.read(join(tern.plugin.dir, "chat.ts"))
 	local from, to = string.find(source, '"WORDS"', 1, true)
